@@ -1,51 +1,48 @@
 # Fieldnote
 
-[English](README.md) · [代理接入](docs/agents.md) · [Blackwell GPU 部署](docs/blackwell.zh-CN.md)
+[English](README.md) · [接入 Agent](docs/agents.zh-CN.md) · [Blackwell 部署](docs/blackwell.zh-CN.md)
 
-Fieldnote 是为 **NVIDIA DGX Spark、RTX Spark 和其他 Blackwell GPU** 编写的本地图文记忆本。可以写下会议决定，也可以存一张没有说明的照片。以后凭一句“穿橙色航天服的人”找回原图，或者打开某次决定，核对原话、出处和修订历史。
+Fieldnote 是给 **Agent** 用的本地图文 RAG。你在一次对话里定了规矩、改了主意，或发过一张照片，换个会话，Agent 也能找回来。它通过 MCP 工具查询你的原话、出处和后续修订，也能取回图片原件。记忆可以放在工作站或 DGX Spark 上。
 
-**按设备安装**　[DGX Spark 与 Linux RTX 工作站](docs/blackwell.zh-CN.md#dgx-spark-与-linux-rtx-工作站) · [Windows Arm64 的 RTX Spark](docs/blackwell.zh-CN.md#rtx-spark-原生-windows) · [其他 Blackwell 设备](docs/blackwell.zh-CN.md)
+## 让 Agent 记住决定
 
-图文共用官方 **Nemotron-3.5-Embed-1B-NVFP4**，文本重排使用官方 **Nemotron-3.5-Rerank-1B-BF16**。GB10 和 RTX PRO 6000 Blackwell 已有 Linux 真机检索结果。RTX Spark 有独立的 Windows 原生安装步骤，N1X 真机检索待验收。[查看实测](docs/validation.md)
+比如，你先说 **“这期印刷版用 A4。”** 后来又说 **“印刷版改成 A5，PDF 还是 A4。”** 过几天开个新会话，问 **“印刷版最后定了多大？”**
 
-![Fieldnote 示例，左侧列出记忆，右侧显示照片和出处](docs/blackwell-notebook.webp)
+接入 Fieldnote 的 Agent 可以用 `remember` 保存第一次决定，再把第二句话关联为修订。新会话里，它用 `recall` 找到有效的那条原话，就有依据回答 **“印刷版是 A5，PDF 仍是 A4。”** 如果你追问“原来定的是什么”，它还可以用 `revisions` 翻出先前的 A4 记录。
 
-[观看 7 秒操作演示](docs/walkthrough.webp)
+### 接入 Codex
 
-## 用 GPU 找图
-
-按对应设备的指南配置好后，在同一环境执行以下命令。
+在源码根目录执行以下命令。用 CPU 就能跑通这套文字记忆流程。
 
 ```sh
-fieldnote doctor --check
-fieldnote demo --gpu
+uv tool install --python 3.12 ".[agent]"
+codex mcp add fieldnote -- fieldnote mcp
 ```
 
-演示启动后，在浏览器中打开 `http://127.0.0.1:7341`。点 **Images**，搜索 `orange flight suit`。在 **Flight portrait** 这张照片下方，点 **Download original** 即可保存原图。
+开一个新的 Codex 会话。可以把下面这段放进 Agent 的指令，让它在日常对话里自己判断何时读写：
 
-## 用 CPU 体验笔记本
+> 我说出以后还会用到的决定或偏好时，把原话、适用条件和来源一起记入 Fieldnote。改主意时关联旧记录。我问“之前怎么定的”时，先查记忆、核对原话再回答。我说不用存的内容留在当前会话。
 
-在仓库根目录运行，使用 Python 3.11 或更高版本。
+想先看看工具实际返回什么，可以运行 `uv run --locked --extra agent python examples/agent_memory.py`。示例用两个独立的 MCP 会话访问同一个临时库，演示改口后怎样找回最新决定和出处。其他支持 stdio MCP 的客户端也能接入。[工具参数、客户端配置和远程 Spark 接法](docs/agents.zh-CN.md)
 
-```sh
-uv run fieldnote demo
-```
+## 让 Agent 在 Blackwell 上找图
 
-打开 **http://127.0.0.1:7341**。搜索 **print**，点开 **Cover print format**，可以看到从 A4 改为 A5 的两次决定。打开 **Flight portrait** 下载照片，再用 **Search by image** 选中原图找回它。示例使用单独的数据库，首次体验只需 CPU。
+你在对话里发来照片时，客户端可以把允许保存的附件原始字节交给 `attach_image`。下次说 **“帮我找一下那张穿橙色飞行服的肖像”**，Agent 可以调用 `find_images` 按画面检索，再用 `original_image` 取回候选原图，核对后发给你。
 
-使用 pip 时，在虚拟环境里执行 `python -m pip install .`，然后运行 `fieldnote demo`。
+GPU 模式下，图片像素和文字共用 NVIDIA 官方 **Nemotron-3.5-Embed-1B-NVFP4**，文本候选由官方 **Nemotron-3.5-Rerank-1B-BF16** 重排。CPU 模式按图片说明搜索。把 GPU 运行环境和权重放在运行 MCP 服务的机器上，让客户端启动 `fieldnote mcp --gpu`。Agent 在工作站、模型和记忆库在无显示器的 Spark 上时，也可以通过 SSH 接入。
 
-## 日常用法
+[DGX Spark 与 Linux RTX 工作站](docs/blackwell.zh-CN.md#dgx-spark-与-linux-rtx-工作站) · [Windows Arm64 的 RTX Spark](docs/blackwell.zh-CN.md#rtx-spark-原生-windows) · [其他 Blackwell 与真机结果](docs/blackwell.zh-CN.md)
 
-```sh
-fieldnote serve
-fieldnote remember --title "封面开本" --source "编辑会" --quote "封面用 A5。"
-fieldnote recall "封面" --scope owner
-```
+## 查看 Agent 记了什么
 
-- 在浏览器中选择 **Revise memory** 修订决定。命令行的 `history` 能看整条修订链，`recall --as-of` 能按指定时点查当时有效的版本。
-- 写入时传 `--source-file`，程序会在提供的原文中核对引句。使用 `from-turn` 可从指定 Codex 会话核对用户消息和原问题。代理可以通过 MCP 在对话中调用这些能力。[接入说明](docs/agents.md)
-- 上传、拖入图片或用 `--image` 关联原图。CPU 模式按说明文字查图片，并支持按外观找相似图片。Blackwell GPU 模式可以直接用自然语言搜索画面，图文共用 NVIDIA 官方 Nemotron NVFP4 嵌入模型，文本重排使用官方 1B BF16。[模型与部署](docs/blackwell.zh-CN.md)
-- 数据默认在 `~/.local/share/fieldnote`。可以用 `FIELDNOTE_HOME` 或全局参数 `--db` 指定位置。笔记服务仅监听本机地址。备份请用 SQLite backup API，或先停止写入。运行 `forget-chain` 会删除指定记忆的整条修订链及失去引用的原图。
+运行 `fieldnote serve`，在浏览器打开 `http://127.0.0.1:7341`，就能核对原话、追溯修订或下载原图。如果 Agent 指定了 `--db`，在同一台机器上给浏览器服务传入相同的库路径。
 
-原话检索返回的是候选，需要结合来源、上下文和日期判断。当前 GPU 版面向个人笔记库，按筛选范围扫描向量。[复测记录及边界](docs/validation.md)
+![在浏览器中核对命中的飞行员肖像、出处和原图](docs/blackwell-notebook.webp)
+
+想体验独立的示例库，可以运行 `fieldnote demo`，配置好 GPU 后也可以运行 `fieldnote demo --gpu`。点 **Images**，搜索 `orange flight suit`，在 **Flight portrait** 下方点 **Download original** 即可保存原图。[观看操作演示](docs/walkthrough.webp)
+
+## 数据和来源
+
+文字、图片和修订都存在 SQLite 中，默认路径是 `~/.local/share/fieldnote/notebook.sqlite`。用 `FIELDNOTE_HOME` 可以改目录。备份时使用 SQLite backup API，或先停写再复制。运行 `fieldnote forget-chain RECEIPT` 会删除整条修订链及失去引用的原图。
+
+普通 MCP 写入由客户端提供发言人、来源和完整用户消息。Fieldnote 会核对引句确实出现在消息里。对于明确绑定的 Codex 会话，`remember_from_turn` 还能核对用户角色，并找回选项回答对应的原问题。检索结果供 Agent 核对。当前版本面向个人记忆库，在筛选出的向量中进行检索。[验收记录](docs/validation.md)

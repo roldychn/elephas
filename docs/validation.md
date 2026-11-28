@@ -6,7 +6,7 @@ From this checkout:
 
 ```sh
 uv run python -m unittest discover -s tests -v
-uv run fieldnote demo
+uv run --locked --extra agent python examples/agent_memory.py
 ```
 
 The CPU suite exercises correction races, replayed events, historical and owner-scoped recall, revision pagination, quote provenance, selective attachment consent and original-byte recovery.
@@ -18,6 +18,12 @@ python examples/check_blackwell.py
 ```
 
 The GPU example starts a temporary server, uploads a flight portrait, a screenshot and two print decisions, then checks two scene descriptions, two image queries and two text queries over HTTP. Both images have neutral captions. It downloads and compares both originals byte for byte. The two text candidates exercise the reranker. Use `python examples/check_blackwell.py --rounds 5` to reproduce the table.
+
+## Agent client verification
+
+A Codex CLI 0.172.0 app-server client discovered and called all six standard MCP tools. The checks ran once with a workstation CPU server and once with the same client launching a DGX Spark GB10 GPU server over SSH. Each run used two separate Codex client processes and one temporary or dedicated test notebook.
+
+The first client recorded an A4 print decision, linked the correction to A5 with a PDF exception, and saved two public images. A separate opt-out write was rejected. The second client retrieved the current quote and source, traced both revisions and recovered the 791,555-byte flight portrait exactly. The CPU image lookup used captions. On the Spark, both captions were neutral attachment labels and the visual query ranked the portrait first. Calls were issued explicitly through the client tool API. The choice of when to call a tool in ordinary conversation depends on the host agent and its instructions.
 
 ## Blackwell hardware results for 0.2.0
 

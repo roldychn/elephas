@@ -2,7 +2,7 @@
 
 [简体中文](blackwell.zh-CN.md) · [Retrieval checks and measurements](validation.md)
 
-Give two photos the same caption, then search for *a woman in an orange space suit*. Fieldnote reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A separate 1B BF16 model reranks text candidates. Opening a result returns the original quote or file.
+An agent can retrieve a previously shared photo by describing its contents, even when two attachments have the same caption. Fieldnote reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A separate 1B BF16 model reranks text candidates. Opening a result returns the original quote or file.
 
 ## Choose your machine
 
@@ -24,7 +24,7 @@ From the source checkout, create an isolated environment. These versions match t
 python3.12 -m venv .venv
 . .venv/bin/activate
 python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu130
-python -m pip install '.[models]'
+python -m pip install '.[agent,models]'
 fieldnote doctor --check
 ```
 
@@ -34,10 +34,7 @@ Review the two model cards before downloading. The text reranker loads Python co
 export FIELDNOTE_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
 export FIELDNOTE_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
 python examples/check_blackwell.py
-fieldnote demo --gpu
 ```
-
-Open **http://127.0.0.1:7341**, select **Images** and search for *orange flight suit*. For a headless Spark, run `ssh -N -L 7341:127.0.0.1:7341 user@spark-host` from your client, then open the same address. Use matching ports if you change 7341. To keep your own notes use `fieldnote serve --gpu`. Run `fieldnote index` to precompute missing vectors in your personal notebook.
 
 ## RTX Spark on Windows 11 Arm64
 
@@ -48,7 +45,7 @@ python -c "import platform; print(platform.machine())"   # ARM64
 python -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install 'torch==2.14.0+cu134' 'torchvision==0.29.0+cu134' --extra-index-url https://pypi.nvidia.com/nvtorch_oot/
-& $py -m pip install '.[models]'
+& $py -m pip install '.[agent,models]'
 & $py -m fieldnote doctor --check --json
 ```
 
@@ -59,8 +56,15 @@ $hf = ".\.venv\Scripts\hf.exe"
 $env:FIELDNOTE_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
 $env:FIELDNOTE_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
 & $py examples/check_blackwell.py
-& $py -m fieldnote demo --gpu
 ```
+
+## Connect an agent to this GPU
+
+Configure the MCP client to launch the `fieldnote` executable in the prepared environment with `["mcp", "--gpu"]`. Pass the two checkpoint environment variables to that process. On Windows the executable is `.venv\Scripts\fieldnote.exe`. When the agent runs on another machine, use the SSH launcher. [Workstation-to-Spark MCP configuration](agents.md#workstation-agent-with-a-gpu-server-on-spark)
+
+## Inspect a sample notebook
+
+Run `fieldnote demo --gpu`, open `http://127.0.0.1:7341`, select **Images** and search for *orange flight suit*. For a headless Spark, run `ssh -N -L 7341:127.0.0.1:7341 user@spark-host` from your client, then open the same address. Use matching ports if you change 7341. To keep your own notes use `fieldnote serve --gpu`. Run `fieldnote index` to precompute missing vectors in your personal notebook.
 
 ## Runtime choices
 

@@ -2,7 +2,7 @@
 
 [English](blackwell.md) · [实测与复测方法](validation.md)
 
-给两张图都写上“附件”，再搜“穿橙色航天服的人”。Fieldnote 用同一个 NVIDIA 官方 NVFP4 模型编码画面、文字和查询。文本候选交给官方 1B BF16 模型重排，点开命中项可以取回原图或核对原话。
+Agent 可以用画面描述找回之前的附件，即使当时两张图都只写了“附件”。Fieldnote 用同一个 NVIDIA 官方 NVFP4 模型编码画面、文字和查询。文本候选交给官方 1B BF16 模型重排，点开命中项可以取回原图或核对原话。
 
 | 手里的设备 | 运行路径 | 验证进度 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ GB10 和 N1X 的计算能力都是 12.1。前者使用 Linux Arm64 软件栈，�
 python3.12 -m venv .venv
 . .venv/bin/activate
 python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu130
-python -m pip install '.[models]'
+python -m pip install '.[agent,models]'
 fieldnote doctor --check
 ```
 
@@ -31,7 +31,6 @@ fieldnote doctor --check
 export FIELDNOTE_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
 export FIELDNOTE_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
 python examples/check_blackwell.py
-fieldnote demo --gpu
 ```
 
 如果独显正跑其他服务，可以在启动前执行 `export FIELDNOTE_RERANK_DEVICE=cpu`。GPU 仍负责画面和文本嵌入，原来的 BF16 模型在 CPU 上重排。两者默认都在 GPU。
@@ -45,18 +44,21 @@ python -c "import platform; print(platform.machine())"   # 应为 ARM64
 python -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install 'torch==2.14.0+cu134' 'torchvision==0.29.0+cu134' --extra-index-url https://pypi.nvidia.com/nvtorch_oot/
-& $py -m pip install '.[models]'
+& $py -m pip install '.[agent,models]'
 & $py -m fieldnote doctor --check --json
 $hf = ".\.venv\Scripts\hf.exe"
 $env:FIELDNOTE_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
 $env:FIELDNOTE_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
 & $py examples/check_blackwell.py
-& $py -m fieldnote demo --gpu
 ```
 
-## 第一次搜索
+## 让 Agent 使用这台 GPU
 
-打开 **http://127.0.0.1:7341**，点 **Images**，搜 *orange flight suit*。远程使用无显示器的 Spark 时，在客户端执行 `ssh -N -L 7341:127.0.0.1:7341 user@spark-host`，再打开同一地址。使用自己的笔记库时改用 `fieldnote serve --gpu`。
+在 Agent 的 MCP 配置中指定此虚拟环境里的 `fieldnote` 可执行文件，启动参数为 `["mcp", "--gpu"]`。把刚才的 `FIELDNOTE_EMBED_DIR` 和 `FIELDNOTE_RERANK_DIR` 传给服务进程。Windows 上可执行文件在 `.venv\Scripts\fieldnote.exe`。Agent 和 GPU 分处两台机器时，可让客户端通过 SSH 启动远端服务。[工作站连接 Spark 的配置](agents.zh-CN.md#agent-在工作站模型和记忆在-spark)
+
+## 在浏览器体验示例
+
+运行 `fieldnote demo --gpu` 后，在浏览器打开 `http://127.0.0.1:7341`，点 **Images**，搜 *orange flight suit*。远程使用无显示器的 Spark 时，在客户端执行 `ssh -N -L 7341:127.0.0.1:7341 user@spark-host`，再打开同一地址。使用自己的笔记库时改用 `fieldnote serve --gpu`。
 
 `doctor --check` 会算一层真实的 NVFP4 投影并核对结果，不需要下载权重。源码里的 `examples/check_blackwell.py` 会另起临时服务，从浏览器同一套 HTTP 接口写入两张图和两条决定，再核对六次查询的首位命中与原图字节。其他 Blackwell 设备也可以按这两步验收。
 

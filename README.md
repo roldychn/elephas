@@ -1,68 +1,59 @@
 # Fieldnote
 
-[简体中文](README.zh-CN.md) · [Agent tools](docs/agents.md) · [Blackwell GPU setup](docs/blackwell.md)
+[简体中文](README.zh-CN.md) · [Agent integration](docs/agents.md) · [Blackwell setup](docs/blackwell.md)
 
-Fieldnote is a local multimodal memory notebook for **NVIDIA DGX Spark, RTX Spark and other Blackwell GPUs**. Give it a meeting decision or a photo. Later, search for the words you remember or describe what you saw. Every hit opens its source quote or original file, and a corrected decision keeps its history.
+Fieldnote is a local multimodal RAG for **agents**. It gives an agent tools to carry decisions and images from one conversation into the next. When you ask what you decided, the agent can retrieve your exact words, their source and any later correction. When you ask for a photo, it can return the original file. The tools run over MCP on a workstation or an NVIDIA DGX Spark.
 
-**Choose your device.** [DGX Spark and Linux RTX](docs/blackwell.md#dgx-spark-and-linux-workstations) · [RTX Spark on Windows Arm64](docs/blackwell.md#rtx-spark-on-windows-11-arm64) · [Other Blackwell devices](docs/blackwell.md#choose-your-machine)
+## Give your agent a memory
 
-The GPU backend reads NVIDIA’s **Nemotron-3.5-Embed-1B-NVFP4** checkpoint directly for both text and pixels. **Nemotron-3.5-Rerank-1B-BF16** reranks text. The Linux walkthrough has been exercised on GB10 and RTX PRO 6000 Blackwell. RTX Spark has a native Windows installation path and a checkpoint-free kernel check. Its physical-device run is pending. [Hardware results](docs/validation.md)
+For example, tell your agent **“Use A4 for the print edition.”** Later, say **“Use A5 for print. Keep the PDF at A4.”** In a fresh conversation, ask **“What size did we settle on for print?”**
 
-![Fieldnote's working demo with a library of editorial decisions and a NASA flight portrait](docs/blackwell-notebook.webp)
+An agent using Fieldnote saves the original decision with `remember`, links the correction to it, then calls `recall` from the new conversation. It can answer **“A5 for print. The PDF stays A4.”** The returned quote and source turn let you verify both parts. If you ask what changed, `revisions` gives it the earlier A4 decision too.
 
-[Watch the seven-second walkthrough](docs/walkthrough.webp)
+### Connect Codex
 
-## Run on your GPU
-
-After following the setup for your device, run these commands in the same Python environment.
+From a source checkout, install the MCP server and register it with Codex. The text-memory workflow runs locally on CPU.
 
 ```sh
-fieldnote doctor --check
-fieldnote demo --gpu
+uv tool install --python 3.12 ".[agent]"
+codex mcp add fieldnote -- fieldnote mcp
 ```
 
-Once the demo is running, open `http://127.0.0.1:7341` in your browser. Under **Images**, search for `orange flight suit`. In the **Flight portrait** result, click **Download original** to save the photo.
+Start a new Codex session. Add this to your agent instructions so it knows when to use the tools:
 
-## Preview on CPU
+> Keep reusable decisions and preferences in Fieldnote with my exact words, their conditions and the source turn. Link corrections to the earlier record. When I ask what I chose, look it up and check the quote before answering. Respect requests to keep something out of memory.
 
-From the repository root, using Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
+For an executable version of the print example, run `uv run --locked --extra agent python examples/agent_memory.py`. It opens two MCP sessions against one temporary database, so you can inspect the result without writing to your own notebook. Other stdio clients can launch the same server. [Client configuration, tool arguments and shared Spark setup](docs/agents.md)
 
-```sh
-uv run fieldnote demo
-```
+## Give your agent image recall on Blackwell
 
-Open **http://127.0.0.1:7341**. Search **print**, open **Cover print format**, and follow the revision back from A5 to A4. In **Images**, open **Flight portrait** and download the original. Drop it into **Search by image** to find it again. The fictional editorial project lives in its own demo notebook.
+If you share a photo with your agent, the host can pass the permitted attachment bytes to `attach_image`. In a later conversation, ask **“Can you find the portrait with the orange flight suit?”** The agent calls `find_images` with that description and `original_image` with the matching receipt to inspect or return the photo.
 
-With pip, run `python -m pip install .` inside a virtual environment, then `fieldnote demo`. The default install runs on CPU, without API keys or a model download.
+GPU mode searches image pixels and text with one official **Nemotron-3.5-Embed-1B-NVFP4** encoder. The official **Nemotron-3.5-Rerank-1B-BF16** model reranks text candidates. CPU mode searches image captions. Install the GPU runtime and checkpoints on the machine where the MCP server will run, then launch `fieldnote mcp --gpu` through your client. A workstation client can also launch the server on a headless Spark over SSH.
 
-## Use your own notebook
+[DGX Spark and Linux RTX](docs/blackwell.md#dgx-spark-and-linux-workstations) · [RTX Spark on Windows Arm64](docs/blackwell.md#rtx-spark-on-windows-11-arm64) · [Other Blackwell devices](docs/blackwell.md#choose-your-machine) · [Hardware results](docs/validation.md)
 
-```sh
-fieldnote serve
-fieldnote remember --title "Cover format" --source "Print meeting" --quote "Use A5 for the cover."
-fieldnote recall "cover" --scope owner
-```
+## Inspect what the agent saved
 
-- **Keep the evidence.** Pass `--source-file minutes.txt` to verify the quote against a UTF-8 source passage. For a real Codex conversation, `from-turn` can verify a selected quote against the user-role event and pair an option reply with its original question.
-- **Correct a decision.** Choose **Revise memory** in the browser, or run `fieldnote revise RECEIPT --title … --source … --quote …`. The old receipt stays readable. Use `fieldnote history RECEIPT` for the chain or `fieldnote recall "cover" --as-of 2025-05-08T23:59:59Z` to search what was current at a date. Use the actual observation date when importing older evidence.
-- **Keep a photograph.** Attach a PNG, JPEG or WebP in the browser, or add `--image photo.png` to a write. `fieldnote original RECEIPT output.png` returns the exact stored bytes. CPU search uses captions for text queries and a perceptual hash for image queries.
-- **Let your agent do the writing.** The optional MCP server accepts quoted decisions, corrections and attachments. The agent selects reusable turns in context and checks the retrieved evidence before answering. [Connect an agent](docs/agents.md)
-- **Search the pixels.** The optional NVIDIA backend uses one official NVFP4 encoder for text and images and a BF16 text reranker. It supports text-to-image and image-to-image retrieval with the same originals. [Run on Blackwell](docs/blackwell.md)
+Run `fieldnote serve` and open `http://127.0.0.1:7341` to browse the default notebook. If the agent uses `--db`, give the browser server the same path on the same machine. You can inspect a quote, compare revisions or download a stored image.
+
+![Fieldnote’s browser view showing the matching flight portrait, its source and the original download](docs/blackwell-notebook.webp)
+
+To explore a separate sample notebook, run `fieldnote demo` or `fieldnote demo --gpu` in a configured GPU environment. Under **Images**, search for `orange flight suit`. In the **Flight portrait** result, click **Download original**. [Watch the walkthrough](docs/walkthrough.webp)
 
 ## Storage and scope
 
-The notebook server listens on `127.0.0.1`. Core notebook operations and fonts are local. `FIELDNOTE_HOME` selects the data directory. The default is `~/.local/share/fieldnote`. Use `fieldnote --db /path/to/notebook.sqlite serve` for a specific notebook. To back it up, stop its writers or use the SQLite backup API. `fieldnote forget-chain RECEIPT` removes the full revision chain and every original no other memory references. Existing backups have their own lifecycle.
+Text, images and revisions live in SQLite. The default path is `~/.local/share/fieldnote/notebook.sqlite`. Set `FIELDNOTE_HOME` to change the directory. Back up with the SQLite backup API or stop writers before copying the file. `fieldnote forget-chain RECEIPT` removes the revision chain and originals with no remaining references. Prior backups have their own lifecycle.
 
-Manual and MCP entries attribute words to the supplied source. A literal quote check confirms the span. An agent's choice of speaker and source remains a trust boundary. Someone with local access to the notebook can read its contents. This release targets personal collections. GPU search scans the eligible vectors in memory.
+The MCP client supplies the speaker, source and complete user message. Fieldnote checks that the saved quote occurs in that message. For a stronger source check, `remember_from_turn` can verify the user role and recover the original question from an explicitly configured Codex transcript. Retrieval returns candidates for the agent to check against the question. This release targets personal collections and scans the eligible vectors in memory.
 
-An existing Spark RAG deployment can also be queried explicitly, read-only. Set `FIELDNOTE_SPARK_URL` and run `fieldnote recall "which format did I choose?" --spark --scope owner`. The server must confirm the owner scope. Local notebooks and the demo use their own store.
+An existing Spark RAG service can also be queried through the read-only CLI adapter. Set `FIELDNOTE_SPARK_URL` and run `fieldnote recall "which format did I choose?" --spark --scope owner`.
 
 ## Verify a checkout
 
 ```sh
-uv run python -m unittest discover -s tests -v
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked --extra agent python examples/agent_memory.py
 ```
-
-The suite covers exact source spans, speaker scope, concurrent corrections, historical queries, attachment retention, and original-byte retrieval. [Validation and limits](docs/validation.md)
 
 Fieldnote code uses the [Apache License 2.0](LICENSE). The photograph and fonts have [separate credits and licenses](fieldnote/assets/CREDITS.txt). NVIDIA distributes its model weights separately.
