@@ -21,7 +21,7 @@ fieldnote doctor --check
 fieldnote demo --gpu
 ```
 
-打开 **http://127.0.0.1:7341**，点 **Images**，搜索 *a woman in an orange space suit*，就能打开并下载原始照片。
+演示启动后，在浏览器中打开 `http://127.0.0.1:7341`。点 **Images**，搜索 `orange flight suit`。在 **Flight portrait** 这张照片下方，点 **Download original** 即可保存原图。
 
 ## 用 CPU 体验笔记本
 
@@ -46,6 +46,6 @@ fieldnote recall "封面" --scope owner
 - 在浏览器中选择 **Revise memory** 修订决定。命令行的 `history` 能看整条修订链，`recall --as-of` 能按指定时点查当时有效的版本。
 - 写入时传 `--source-file`，程序会在提供的原文中核对引句。使用 `from-turn` 可从指定 Codex 会话核对用户消息和原问题。代理可以通过 MCP 在对话中调用这些能力。[接入说明](docs/agents.md)
 - 上传、拖入图片或用 `--image` 关联原图。CPU 模式按说明文字查图片，并支持按外观找相似图片。Blackwell GPU 模式可以直接用自然语言搜索画面，图文共用 NVIDIA 官方 Nemotron NVFP4 嵌入模型，文本重排使用官方 1B BF16。[模型与部署](docs/blackwell.zh-CN.md)
-- 数据默认在 `~/.local/share/fieldnote`。可以用 `FIELDNOTE_HOME` 或全局参数 `--db` 指定位置。浏览器仅监听本机。备份请用 SQLite backup API，或先停止写入。运行 `forget-chain` 会删除指定记忆的整条修订链及失去引用的原图。
+- 数据默认在 `~/.local/share/fieldnote`。可以用 `FIELDNOTE_HOME` 或全局参数 `--db` 指定位置。笔记服务仅监听本机地址。备份请用 SQLite backup API，或先停止写入。运行 `forget-chain` 会删除指定记忆的整条修订链及失去引用的原图。
 
 原话检索返回的是候选，需要结合来源、上下文和日期判断。当前 GPU 版面向个人笔记库，按筛选范围扫描向量。[复测记录及边界](docs/validation.md)

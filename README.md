@@ -21,7 +21,7 @@ fieldnote doctor --check
 fieldnote demo --gpu
 ```
 
-Open **Images** and search *a woman in an orange space suit*. Open the result to retrieve the original photo. The notebook listens on **http://127.0.0.1:7341**.
+Once the demo is running, open `http://127.0.0.1:7341` in your browser. Under **Images**, search for `orange flight suit`. In the **Flight portrait** result, click **Download original** to save the photo.
 
 ## Preview on CPU
 
@@ -51,7 +51,7 @@ fieldnote recall "cover" --scope owner
 
 ## Storage and scope
 
-The browser listens on loopback. Core notebook operations and fonts are local. `FIELDNOTE_HOME` selects the data directory. The default is `~/.local/share/fieldnote`. Use `fieldnote --db /path/to/notebook.sqlite serve` for a specific notebook. To back it up, stop its writers or use the SQLite backup API. `fieldnote forget-chain RECEIPT` removes the full revision chain and every original no other memory references. Existing backups have their own lifecycle.
+The notebook server listens on `127.0.0.1`. Core notebook operations and fonts are local. `FIELDNOTE_HOME` selects the data directory. The default is `~/.local/share/fieldnote`. Use `fieldnote --db /path/to/notebook.sqlite serve` for a specific notebook. To back it up, stop its writers or use the SQLite backup API. `fieldnote forget-chain RECEIPT` removes the full revision chain and every original no other memory references. Existing backups have their own lifecycle.
 
 Manual and MCP entries attribute words to the supplied source. A literal quote check confirms the span. An agent's choice of speaker and source remains a trust boundary. Someone with local access to the notebook can read its contents. This release targets personal collections. GPU search scans the eligible vectors in memory.
 
