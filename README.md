@@ -6,15 +6,17 @@
 
 Elephas is a local multimodal RAG for **agents**. It gives an agent tools to carry decisions and images from one conversation into the next. When you ask what you decided, the agent can retrieve your exact words, their source and any later correction. When you ask for a photo, it can return the original file. The tools run over MCP on a workstation or an NVIDIA DGX Spark.
 
+Download the [Elephas v0.2.1 release](https://github.com/roldychn/elephas/releases/tag/v0.2.1) for the current package and examples. Upgrading from the earlier name? Read the [upgrade notes](docs/upgrading.md).
+
 ## Measured on shipping hardware
 
 The 0.2.0 release was timed on real devices, not on a leaderboard. Six distinct checks: each returned the expected item first, and both stored files came back byte-identical in all five completed runs.
 
-Medians of five warm repetitions over the loopback HTTP API:
+Loopback HTTP timings: image rows are medians of five warm repetitions; the text row is the first uncached query. These are historical v0.2.0 measurements, not a new v0.2.1 benchmark.
 
 | Check | DGX Spark GB10 | RTX PRO 6000 |
 | --- | ---: | ---: |
-| Text question, both revisions reranked | 75.4 ms | 114.6 ms |
+| First uncached text question, both revisions reranked | 75.4 ms | 114.6 ms |
 | Describe a stored portrait (text → image) | 11.2 ms | 11.1 ms |
 | Match a portrait (image → image) | 68.1 ms | 39.5 ms |
 | Match a screenshot (image → image) | 240.3 ms | 80.6 ms |

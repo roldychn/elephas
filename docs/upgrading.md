@@ -1,0 +1,38 @@
+# Upgrading to Elephas
+
+Version 0.2.0 was published under the **Fieldnote** name. Its tag and original
+attachments remain unchanged historical artifacts. Version 0.2.1 is the first
+release whose downloads use the Elephas branding already present on main.
+
+| Surface | v0.2.0 | v0.2.1 |
+| --- | --- | --- |
+| Python distribution | `fieldnote-rag` | `elephas-mcp` |
+| Python module / command | `fieldnote` | `elephas` |
+| MCP launch command | `fieldnote mcp` | `elephas mcp` |
+| Home override | `FIELDNOTE_HOME` | `ELEPHAS_HOME` |
+| Default notebook directory | `~/.local/share/fieldnote` | `~/.local/share/elephas` |
+
+Install v0.2.1 from its release archive and update your MCP client's executable
+to `elephas`. If the client still has the old server entry, remove or disable
+that entry so two servers do not advertise the same tools. For Codex, a default
+new entry is `codex mcp add elephas -- elephas mcp`.
+
+No notebook is moved, overwritten or deleted by the package update. To keep
+using a prior notebook, explicitly pass its existing path:
+
+```sh
+elephas --db /absolute/path/to/existing/notebook.sqlite mcp
+```
+
+Back up the database with SQLite's backup API, or stop all writers before
+copying it. Keep that backup and the old package until you have checked your
+quotes, revision chains and original images through the new client. The two-
+session example validates a temporary notebook, not your personal database.
+
+## 中文
+
+v0.2.0 的原始标签和附件保留 Fieldnote 名称；v0.2.1 才是统一为 Elephas
+的发布包。安装后把 MCP 启动命令改为 `elephas mcp`，停用旧的 MCP 条目，
+避免重复提供同名工具。程序不会自动搬迁或删除旧记忆库。要继续使用旧库，
+显式传入 `elephas --db /旧库的绝对路径/notebook.sqlite mcp`；先做 SQLite
+备份，再通过客户端核对原话、修订链和图片原件。

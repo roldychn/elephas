@@ -2,3 +2,5 @@ include README.zh-CN.md
 recursive-include docs *.md *.png *.webp *.json
 recursive-include examples *.py
 recursive-include tests *.py
+include uv.lock
+recursive-include scripts *.py

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "elephas-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local multimodal agent memory over MCP, with NVFP4 retrieval on NVIDIA Blackwell"
 readme = "README.md"
 requires-python = ">=3.11"
