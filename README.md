@@ -14,6 +14,8 @@ An agent using Fieldnote saves the original decision with `remember`, links the 
 
 From a source checkout, install the MCP server and register it with Codex. The text-memory workflow runs locally on CPU.
 
+For native Windows Arm64, prepare the [OpenSSL build dependency](docs/blackwell.md#rtx-spark-on-windows-11-arm64) first.
+
 ```sh
 uv tool install --python 3.12 ".[agent]"
 codex mcp add fieldnote -- fieldnote mcp

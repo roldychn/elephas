@@ -40,6 +40,14 @@ python examples/check_blackwell.py
 
 Use native **Arm64 Python 3.12**, the NVIDIA driver for RTX Spark and CUDA-compatible Windows Arm64 wheels. NVIDIA's Windows repository has the CPython 3.12 torch and torchvision builds used in this recipe. The Windows model extra selects safetensors 0.8.0, which publishes a native Arm64 wheel. Start in PowerShell in the checkout. The explicit interpreter paths work with the default PowerShell script execution policy. [NVIDIA porting guide](https://developer.nvidia.com/topics/ai/local-ai/port-apps) · [NVIDIA Windows Arm64 PyTorch setup](https://forums.developer.nvidia.com/t/rtx-spark-getting-started-with-development/385976)
 
+The MCP SDK depends on `cryptography`. Native Windows Arm64 pip may build it from source. In an Arm64 developer shell with Visual Studio C++ tools, Rust and vcpkg, prepare the OpenSSL headers and libraries before installing the agent extra. Set `VCPKG_ROOT` to your vcpkg installation. [Upstream Windows build instructions](https://cryptography.io/en/stable/installation/#building-cryptography-on-windows)
+
+```powershell
+vcpkg install openssl:arm64-windows-static-md --classic
+$env:OPENSSL_DIR = Join-Path $env:VCPKG_ROOT "installed\arm64-windows-static-md"
+$env:OPENSSL_STATIC = "1"
+```
+
 ```powershell
 python -c "import platform; print(platform.machine())"   # ARM64
 python -m venv .venv

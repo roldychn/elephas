@@ -39,6 +39,14 @@ python examples/check_blackwell.py
 
 安装 NVIDIA 的 RTX Spark 驱动和 **Arm64 版 Python 3.12**，在项目目录打开 PowerShell。以下命令直接调用虚拟环境的解释器。Windows 默认用 PyTorch CUDA 算子打包激活值。[NVIDIA 原生开发说明](https://developer.nvidia.com/topics/ai/local-ai/port-apps) · [NVIDIA Windows Arm64 PyTorch 安装说明](https://forums.developer.nvidia.com/t/rtx-spark-getting-started-with-development/385976)
 
+MCP SDK 依赖 `cryptography`。原生 Windows Arm64 的 pip 可能需要从源码构建该包。先在装有 Visual Studio C++ 工具、Rust 和 vcpkg 的 Arm64 开发终端中准备 OpenSSL 头文件和库，并将 `VCPKG_ROOT` 指向 vcpkg 安装目录。[上游 Windows 构建说明](https://cryptography.io/en/stable/installation/#building-cryptography-on-windows)
+
+```powershell
+vcpkg install openssl:arm64-windows-static-md --classic
+$env:OPENSSL_DIR = Join-Path $env:VCPKG_ROOT "installed\arm64-windows-static-md"
+$env:OPENSSL_STATIC = "1"
+```
+
 ```powershell
 python -c "import platform; print(platform.machine())"   # 应为 ARM64
 python -m venv .venv

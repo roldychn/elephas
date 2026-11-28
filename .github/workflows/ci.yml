@@ -19,6 +19,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Prepare native OpenSSL for the Windows Arm64 MCP dependency
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          vcpkg install openssl:arm64-windows-static-md --classic
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_DIR=$env:VCPKG_INSTALLATION_ROOT\installed\arm64-windows-static-md" >> $env:GITHUB_ENV
+          "OPENSSL_STATIC=1" >> $env:GITHUB_ENV
       - run: python -m pip install ".[agent]"
       - run: python -m unittest discover -s tests -v
       - run: python examples/agent_memory.py

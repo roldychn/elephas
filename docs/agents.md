@@ -21,6 +21,8 @@ From the checkout, install with `uv tool install --python 3.12 ".[agent]"`, or r
 
 Use the absolute path to the installed executable if your host starts outside the installation environment. Set `args` to `["--db", "/path/to/project.sqlite", "mcp"]` for a project-specific notebook. To inspect that same database in the browser, run `fieldnote --db /path/to/project.sqlite serve`.
 
+Native Windows Arm64 users should prepare OpenSSL before installing the agent extra. [Windows Arm64 setup](blackwell.md#rtx-spark-on-windows-11-arm64)
+
 ## What to call during a conversation
 
 | When | MCP tool | What the agent supplies or checks |

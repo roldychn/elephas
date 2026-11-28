@@ -14,6 +14,8 @@ Fieldnote 是给 **Agent** 用的本地图文 RAG。你在一次对话里定了�
 
 在源码根目录执行以下命令。用 CPU 就能跑通这套文字记忆流程。
 
+使用原生 Windows Arm64 时，先准备 [OpenSSL 构建依赖](docs/blackwell.zh-CN.md#rtx-spark-原生-windows)。
+
 ```sh
 uv tool install --python 3.12 ".[agent]"
 codex mcp add fieldnote -- fieldnote mcp

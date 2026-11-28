@@ -27,6 +27,8 @@ codex mcp add fieldnote -- fieldnote mcp
 
 如果客户端找不到命令，把 `command` 换成安装后的可执行文件绝对路径。每个项目想单独存放时，使用 `["--db", "/path/to/project.sqlite", "mcp"]`。在同一台机器上运行 `fieldnote --db /path/to/project.sqlite serve` 即可人工核对同一份记忆。
 
+原生 Windows Arm64 需要先准备 OpenSSL，再安装 Agent 依赖。[Windows Arm64 安装步骤](blackwell.zh-CN.md#rtx-spark-原生-windows)
+
 ## 平时怎么用
 
 | 对话里发生的事 | 工具 | Agent 要做的判断 |
