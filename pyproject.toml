@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fieldnote-rag"
+name = "elephas-mcp"
 version = "0.2.0"
-description = "Local multimodal retrieval for NVIDIA DGX Spark, RTX Spark and Blackwell GPUs"
+description = "Local multimodal agent memory over MCP, with NVFP4 retrieval on NVIDIA Blackwell"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -22,11 +22,11 @@ models = [
 ]
 agent = ["mcp>=1.12,<2"]
 [project.scripts]
-fieldnote = "fieldnote.cli:main"
+elephas = "elephas.cli:main"
 [tool.setuptools.packages.find]
-include = ["fieldnote", "fieldnote.*"]
+include = ["elephas", "elephas.*"]
 [tool.setuptools.package-data]
-fieldnote = ["assets/*", "assets/licenses/*", "web/*"]
+elephas = ["assets/*", "assets/licenses/*", "web/*"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

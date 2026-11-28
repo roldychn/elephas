@@ -1,4 +1,4 @@
-"""Run six retrieval cases against an isolated, loopback-only Fieldnote GPU server."""
+"""Run six retrieval cases against an isolated, loopback-only Elephas GPU server."""
 
 import argparse
 import base64
@@ -21,7 +21,7 @@ def server(db):
     command = [
         sys.executable,
         "-m",
-        "fieldnote",
+        "elephas",
         "--db",
         str(db),
         "serve",
@@ -58,7 +58,7 @@ def request(url, payload=None, *, raw=False):
 
 def run(base, rounds):
     originals = [
-        files("fieldnote").joinpath("assets/astronaut.png").read_bytes(),
+        files("elephas").joinpath("assets/astronaut.png").read_bytes(),
         (Path(__file__).resolve().parents[1] / "docs/notebook.png").read_bytes(),
     ]
     captions = [

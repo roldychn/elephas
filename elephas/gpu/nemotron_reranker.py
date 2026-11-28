@@ -40,9 +40,9 @@ class NemotronReranker:
         model_dir = Path(model_dir)
         if model_dir.name != REVISION:
             raise ValueError("Unexpected revision for Nemotron text reranking")
-        self.device = os.environ.get("FIELDNOTE_RERANK_DEVICE", "cuda:0")
+        self.device = os.environ.get("ELEPHAS_RERANK_DEVICE", "cuda:0")
         if self.device not in {"cpu", "cuda:0"}:
-            raise ValueError("FIELDNOTE_RERANK_DEVICE must be cpu or cuda:0")
+            raise ValueError("ELEPHAS_RERANK_DEVICE must be cpu or cuda:0")
         self.processor = AutoProcessor.from_pretrained(model_dir, local_files_only=True)
         self.model, info = AutoModelForSequenceClassification.from_pretrained(
             model_dir,

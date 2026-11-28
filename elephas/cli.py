@@ -8,13 +8,13 @@ from .store import Notebook, iso
 
 def home():
     return Path(
-        os.environ.get("FIELDNOTE_HOME", Path.home() / ".local" / "share" / "fieldnote")
+        os.environ.get("ELEPHAS_HOME", Path.home() / ".local" / "share" / "elephas")
     )
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(
-        prog="fieldnote",
+        prog="elephas",
         description="Keep decisions, source quotes and original images together.",
     )
     p.add_argument(
@@ -94,7 +94,7 @@ def main(argv=None):
     try:
         run(args)
     except (ValueError, KeyError, OSError, ImportError) as exc:
-        p.exit(1, f"fieldnote: {exc}\n")
+        p.exit(1, f"elephas: {exc}\n")
 
 
 def run(a):
@@ -110,7 +110,7 @@ def run(a):
             raise ValueError(
                 "Spark accepts text queries with a scope; local history, image input and GPU flags apply to a local notebook"
             )
-        rows = search(os.getenv("FIELDNOTE_SPARK_URL"), a.query, a.scope, a.limit)
+        rows = search(os.getenv("ELEPHAS_SPARK_URL"), a.query, a.scope, a.limit)
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
     book = Notebook(

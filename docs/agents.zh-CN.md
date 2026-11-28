@@ -1,15 +1,15 @@
-# 给 Agent 接入 Fieldnote
+# 给 Agent 接入 Elephas
 
 [English](agents.md) · [Blackwell 运行环境](blackwell.zh-CN.md)
 
-Agent 根据对话判断哪些内容以后还用得上，Fieldnote 负责保存依据并供下次检索。想让不同会话或不同客户端共用记忆，就让它们访问服务所在机器上的同一个数据库。
+Agent 根据对话判断哪些内容以后还用得上，Elephas 负责保存依据并供下次检索。想让不同会话或不同客户端共用记忆，就让它们访问服务所在机器上的同一个数据库。
 
 ## 本地接入
 
 在源码根目录执行 `uv tool install --python 3.12 ".[agent]"`。如果使用已有虚拟环境，可以执行 `python -m pip install ".[agent]"`。Codex 用下面的命令注册，随后开一个新会话：
 
 ```sh
-codex mcp add fieldnote -- fieldnote mcp
+codex mcp add elephas -- elephas mcp
 ```
 
 其他支持 stdio MCP、采用 JSON 配置的客户端可以这样写：
@@ -17,15 +17,15 @@ codex mcp add fieldnote -- fieldnote mcp
 ```json
 {
   "mcpServers": {
-    "fieldnote": {
-      "command": "fieldnote",
+    "elephas": {
+      "command": "elephas",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-如果客户端找不到命令，把 `command` 换成安装后的可执行文件绝对路径。每个项目想单独存放时，使用 `["--db", "/path/to/project.sqlite", "mcp"]`。在同一台机器上运行 `fieldnote --db /path/to/project.sqlite serve` 即可人工核对同一份记忆。
+如果客户端找不到命令，把 `command` 换成安装后的可执行文件绝对路径。每个项目想单独存放时，使用 `["--db", "/path/to/project.sqlite", "mcp"]`。在同一台机器上运行 `elephas --db /path/to/project.sqlite serve` 即可人工核对同一份记忆。
 
 原生 Windows Arm64 需要先准备 OpenSSL，再安装 Agent 依赖。[Windows Arm64 安装步骤](blackwell.zh-CN.md#rtx-spark-原生-windows)
 
@@ -64,22 +64,22 @@ uv run --locked --extra agent python examples/agent_memory.py
 
 ## Agent 在工作站，模型和记忆在 Spark
 
-在 Spark 的 GPU 环境安装 Fieldnote 的 `agent` 和 `models` 两组依赖。把下面的脚本保存为 Spark 上的 `~/.local/bin/fieldnote-agent`，替换成实际安装和模型目录，再执行 `chmod +x ~/.local/bin/fieldnote-agent`。标准输出用于 MCP 协议。[模型路径与 GPU 验收](blackwell.zh-CN.md)
+在 Spark 的 GPU 环境安装 Elephas 的 `agent` 和 `models` 两组依赖。把下面的脚本保存为 Spark 上的 `~/.local/bin/elephas-agent`，替换成实际安装和模型目录，再执行 `chmod +x ~/.local/bin/elephas-agent`。标准输出用于 MCP 协议。[模型路径与 GPU 验收](blackwell.zh-CN.md)
 
 ```sh
 #!/bin/sh
 set -eu
-export FIELDNOTE_EMBED_DIR="/path/to/embed/74be9a95780080480b909a4ee4a1d3a70a63d09f"
-export FIELDNOTE_RERANK_DIR="/path/to/reranker/3beced21c39e9b7749480654af0a73fa9b343d4d"
-exec /path/to/venv/bin/fieldnote --db "$HOME/fieldnote.sqlite" mcp --gpu
+export ELEPHAS_EMBED_DIR="/path/to/embed/74be9a95780080480b909a4ee4a1d3a70a63d09f"
+export ELEPHAS_RERANK_DIR="/path/to/reranker/3beced21c39e9b7749480654af0a73fa9b343d4d"
+exec /path/to/venv/bin/elephas --db "$HOME/elephas.sqlite" mcp --gpu
 ```
 
 在工作站的 Codex 配置中加入以下条目，把 `my-spark` 换成自己的 SSH 主机别名。启动超时留出了冷加载两套权重的时间。
 
 ```toml
-[mcp_servers.fieldnote]
+[mcp_servers.elephas]
 command = "ssh"
-args = ["-T", "-o", "BatchMode=yes", "my-spark", ".local/bin/fieldnote-agent"]
+args = ["-T", "-o", "BatchMode=yes", "my-spark", ".local/bin/elephas-agent"]
 startup_timeout_sec = 120
 tool_timeout_sec = 180
 ```
@@ -88,10 +88,10 @@ tool_timeout_sec = 180
 
 ## 核对 Codex 对话原文
 
-为某一个 MCP 进程设置 `FIELDNOTE_TRANSCRIPT` 指向具体的 Codex rollout JSONL，就能启用第七个工具 `remember_from_turn`。它核对指定原话是否唯一出自用户消息，对选项框回答还会核对原问题。指定 `attachment` 序号可以从允许保存的那条消息里取出对应原图。也可以直接调用命令行：
+为某一个 MCP 进程设置 `ELEPHAS_TRANSCRIPT` 指向具体的 Codex rollout JSONL，就能启用第七个工具 `remember_from_turn`。它核对指定原话是否唯一出自用户消息，对选项框回答还会核对原问题。指定 `attachment` 序号可以从允许保存的那条消息里取出对应原图。也可以直接调用命令行：
 
 ```sh
-fieldnote from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印刷版改成 A5，PDF 还是 A4。"
+elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印刷版改成 A5，PDF 还是 A4。"
 ```
 
 记录使用对话中的时间戳，来源默认是文件名和行号。可以用 `--source` 换成适合分享的标签。导入范围由调用方显式指定的会话文件决定。

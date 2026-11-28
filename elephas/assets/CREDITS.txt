@@ -2,11 +2,11 @@ astronaut.png is the scikit-image distribution of NASA’s photograph of Eileen 
 The scikit-image data documentation identifies this image as public domain.
 https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut
 https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/data/astronaut.png
-The editorial conversations in Fieldnote's demo are fictional. The astronaut is the subject of the photograph.
+The editorial conversations in Elephas's demo are fictional. The astronaut is the subject of the photograph.
 
 DM Sans and Instrument Serif are distributed under the SIL Open Font License 1.1.
 The Latin subsets are from Google Fonts. Their licenses accompany this distribution.
 https://github.com/google/fonts/tree/main/ofl/dmsans
 https://github.com/google/fonts/tree/main/ofl/instrumentserif
 
-The Apache-2.0 license applies to Fieldnote code. Model weights are obtained separately from NVIDIA and remain subject to their model terms.
+The Apache-2.0 license applies to Elephas code. Model weights are obtained separately from NVIDIA and remain subject to their model terms.

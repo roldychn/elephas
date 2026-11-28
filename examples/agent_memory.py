@@ -14,7 +14,7 @@ from mcp.client.stdio import stdio_client
 @asynccontextmanager
 async def connect(database):
     server = StdioServerParameters(
-        command=sys.executable, args=["-m", "fieldnote", "--db", str(database), "mcp"]
+        command=sys.executable, args=["-m", "elephas", "--db", str(database), "mcp"]
     )
     async with (
         stdio_client(server) as (reader, writer),

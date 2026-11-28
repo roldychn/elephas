@@ -1,25 +1,25 @@
-# Connect an agent to Fieldnote
+# Connect an agent to Elephas
 
 [简体中文](agents.zh-CN.md) · [Blackwell runtime](blackwell.md)
 
-The agent decides what belongs in long-term memory. Fieldnote stores the evidence and lets a later session retrieve it. Clients that should share memory must point to the same notebook on the machine running Fieldnote.
+The agent decides what belongs in long-term memory. Elephas stores the evidence and lets a later session retrieve it. Clients that should share memory must point to the same notebook on the machine running Elephas.
 
 ## Local stdio clients
 
-From the checkout, install with `uv tool install --python 3.12 ".[agent]"`, or run `python -m pip install ".[agent]"` in an active virtual environment. For Codex, run `codex mcp add fieldnote -- fieldnote mcp` and start a new session. For hosts that use an MCP JSON config, the equivalent entry is:
+From the checkout, install with `uv tool install --python 3.12 ".[agent]"`, or run `python -m pip install ".[agent]"` in an active virtual environment. For Codex, run `codex mcp add elephas -- elephas mcp` and start a new session. For hosts that use an MCP JSON config, the equivalent entry is:
 
 ```json
 {
   "mcpServers": {
-    "fieldnote": {
-      "command": "fieldnote",
+    "elephas": {
+      "command": "elephas",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-Use the absolute path to the installed executable if your host starts outside the installation environment. Set `args` to `["--db", "/path/to/project.sqlite", "mcp"]` for a project-specific notebook. To inspect that same database in the browser, run `fieldnote --db /path/to/project.sqlite serve`.
+Use the absolute path to the installed executable if your host starts outside the installation environment. Set `args` to `["--db", "/path/to/project.sqlite", "mcp"]` for a project-specific notebook. To inspect that same database in the browser, run `elephas --db /path/to/project.sqlite serve`.
 
 Native Windows Arm64 users should prepare OpenSSL before installing the agent extra. [Windows Arm64 setup](blackwell.md#rtx-spark-on-windows-11-arm64)
 
@@ -58,22 +58,22 @@ uv run --locked --extra agent python examples/agent_memory.py
 
 ## Workstation agent with a GPU server on Spark
 
-Install Fieldnote and its `agent` and `models` extras in the prepared GPU environment on Spark. A stdio MCP client can launch the remote command through SSH. On the Spark, make an executable launcher with the paths to your installation and pinned snapshots. Keep stdout available for MCP protocol messages. [Checkpoint paths and GPU checks](blackwell.md)
+Install Elephas and its `agent` and `models` extras in the prepared GPU environment on Spark. A stdio MCP client can launch the remote command through SSH. On the Spark, make an executable launcher with the paths to your installation and pinned snapshots. Keep stdout available for MCP protocol messages. [Checkpoint paths and GPU checks](blackwell.md)
 
 ```sh
 #!/bin/sh
 set -eu
-export FIELDNOTE_EMBED_DIR="/path/to/embed/74be9a95780080480b909a4ee4a1d3a70a63d09f"
-export FIELDNOTE_RERANK_DIR="/path/to/reranker/3beced21c39e9b7749480654af0a73fa9b343d4d"
-exec /path/to/venv/bin/fieldnote --db "$HOME/fieldnote.sqlite" mcp --gpu
+export ELEPHAS_EMBED_DIR="/path/to/embed/74be9a95780080480b909a4ee4a1d3a70a63d09f"
+export ELEPHAS_RERANK_DIR="/path/to/reranker/3beced21c39e9b7749480654af0a73fa9b343d4d"
+exec /path/to/venv/bin/elephas --db "$HOME/elephas.sqlite" mcp --gpu
 ```
 
-For example, save this as `~/.local/bin/fieldnote-agent` and run `chmod +x ~/.local/bin/fieldnote-agent` on Spark. In the workstation's Codex configuration, use your SSH host alias in place of `my-spark`. This example allows time for cold model loading.
+For example, save this as `~/.local/bin/elephas-agent` and run `chmod +x ~/.local/bin/elephas-agent` on Spark. In the workstation's Codex configuration, use your SSH host alias in place of `my-spark`. This example allows time for cold model loading.
 
 ```toml
-[mcp_servers.fieldnote]
+[mcp_servers.elephas]
 command = "ssh"
-args = ["-T", "-o", "BatchMode=yes", "my-spark", ".local/bin/fieldnote-agent"]
+args = ["-T", "-o", "BatchMode=yes", "my-spark", ".local/bin/elephas-agent"]
 startup_timeout_sec = 120
 tool_timeout_sec = 180
 ```
@@ -83,9 +83,9 @@ For an agent on the GPU machine itself, configure its command as the local launc
 ## Verifying a selected Codex turn
 
 ```sh
-fieldnote from-turn /path/to/rollout.jsonl --title "Cover format" --quote "Keep the A5 edition."
+elephas from-turn /path/to/rollout.jsonl --title "Cover format" --quote "Keep the A5 edition."
 ```
 
-For a session-bound MCP server, set `FIELDNOTE_TRANSCRIPT` to one rollout path in the server environment. The extra `remember_from_turn` tool then resolves a quote against that file, including an optional attachment number.
+For a session-bound MCP server, set `ELEPHAS_TRANSCRIPT` to one rollout path in the server environment. The extra `remember_from_turn` tool then resolves a quote against that file, including an optional attachment number.
 
 This reads the explicitly named JSONL and accepts exactly one matching user-role turn. For native option replies it checks the original question's tool call, title and slot. Add `--attachment 2` to keep the second embedded user image from that turn when the user's retention instructions allow it. The receipt uses the original timestamp. The source defaults to the filename and line number. Use `--source` to supply a shareable label. No transcript directory is watched by default. The importer handles canonical Codex response-item records. Its retention cues cover English and Chinese; the caller also has to honor the user's actual instructions.

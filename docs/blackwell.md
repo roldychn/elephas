@@ -1,12 +1,12 @@
-# Run Fieldnote on NVIDIA Blackwell
+# Run Elephas on NVIDIA Blackwell
 
 [简体中文](blackwell.zh-CN.md) · [Retrieval checks and measurements](validation.md)
 
-An agent can retrieve a previously shared photo by describing its contents, even when two attachments have the same caption. Fieldnote reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A separate 1B BF16 model reranks text candidates. Opening a result returns the original quote or file.
+An agent can retrieve a previously shared photo by describing its contents, even when two attachments have the same caption. Elephas reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A separate 1B BF16 model reranks text candidates. Opening a result returns the original quote or file.
 
 ## Choose your machine
 
-| Device | Platform | Fieldnote verification |
+| Device | Platform | Elephas verification |
 | --- | --- | --- |
 | DGX Spark, GB10 (SM 12.1) | DGX OS / Linux Arm64, unified memory | Text, scene and image search through the HTTP server, with both models on GPU |
 | RTX Spark, N1X (SM 12.1) | Windows 11 Arm64, unified memory, laptops and compact desktops | CPython 3.12 Arm64 wheel resolution verified. Physical N1X run pending |
@@ -18,21 +18,21 @@ DGX Spark and RTX Spark share a compute capability. Each needs wheels built for 
 
 ## DGX Spark and Linux workstations
 
-From the source checkout, create an isolated environment. These versions match the two Linux test machines. The upstream CUDA 13.0 index contains CPython 3.12 wheels for Linux aarch64 and x86-64. Start with a compatible NVIDIA driver. On a shared or multi-GPU server, set `CUDA_VISIBLE_DEVICES` before starting Fieldnote to expose just the intended device. Fieldnote runs a single GPU per process. [PyTorch CUDA wheels](https://pytorch.org/get-started/previous-versions/#v2110)
+From the source checkout, create an isolated environment. These versions match the two Linux test machines. The upstream CUDA 13.0 index contains CPython 3.12 wheels for Linux aarch64 and x86-64. Start with a compatible NVIDIA driver. On a shared or multi-GPU server, set `CUDA_VISIBLE_DEVICES` before starting Elephas to expose just the intended device. Elephas runs a single GPU per process. [PyTorch CUDA wheels](https://pytorch.org/get-started/previous-versions/#v2110)
 
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
 python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu130
 python -m pip install '.[agent,models]'
-fieldnote doctor --check
+elephas doctor --check
 ```
 
 Review the two model cards before downloading. The text reranker loads Python code from the pinned NVIDIA snapshot. Set `HF_HOME` to a directory on your model volume if desired. Keep the revision directory names returned by the downloader. [NVFP4 embedding model](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [BF16 reranker](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
 
 ```sh
-export FIELDNOTE_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
-export FIELDNOTE_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
+export ELEPHAS_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
+export ELEPHAS_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
 python examples/check_blackwell.py
 ```
 
@@ -54,28 +54,28 @@ python -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install 'torch==2.14.0+cu134' 'torchvision==0.29.0+cu134' --extra-index-url https://pypi.nvidia.com/nvtorch_oot/
 & $py -m pip install '.[agent,models]'
-& $py -m fieldnote doctor --check --json
+& $py -m elephas doctor --check --json
 ```
 
 A passing probe means this process ran the encoder's packed FP4 projection and returned the expected values. Continue with both checkpoints to exercise the vision processor, tokenizer, ranking and file recovery.
 
 ```powershell
 $hf = ".\.venv\Scripts\hf.exe"
-$env:FIELDNOTE_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
-$env:FIELDNOTE_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
+$env:ELEPHAS_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
+$env:ELEPHAS_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
 & $py examples/check_blackwell.py
 ```
 
 ## Connect an agent to this GPU
 
-Configure the MCP client to launch the `fieldnote` executable in the prepared environment with `["mcp", "--gpu"]`. Pass the two checkpoint environment variables to that process. On Windows the executable is `.venv\Scripts\fieldnote.exe`. When the agent runs on another machine, use the SSH launcher. [Workstation-to-Spark MCP configuration](agents.md#workstation-agent-with-a-gpu-server-on-spark)
+Configure the MCP client to launch the `elephas` executable in the prepared environment with `["mcp", "--gpu"]`. Pass the two checkpoint environment variables to that process. On Windows the executable is `.venv\Scripts\elephas.exe`. When the agent runs on another machine, use the SSH launcher. [Workstation-to-Spark MCP configuration](agents.md#workstation-agent-with-a-gpu-server-on-spark)
 
 ## Inspect a sample notebook
 
-Run `fieldnote demo --gpu`, open `http://127.0.0.1:7341`, select **Images** and search for *orange flight suit*. For a headless Spark, run `ssh -N -L 7341:127.0.0.1:7341 user@spark-host` from your client, then open the same address. Use matching ports if you change 7341. To keep your own notes use `fieldnote serve --gpu`. Run `fieldnote index` to precompute missing vectors in your personal notebook.
+Run `elephas demo --gpu`, open `http://127.0.0.1:7341`, select **Images** and search for *orange flight suit*. For a headless Spark, run `ssh -N -L 7341:127.0.0.1:7341 user@spark-host` from your client, then open the same address. Use matching ports if you change 7341. To keep your own notes use `elephas serve --gpu`. Run `elephas index` to precompute missing vectors in your personal notebook.
 
 ## Runtime choices
 
-- **Shared VRAM.** Both models default to GPU. Set `FIELDNOTE_RERANK_DEVICE=cpu` before starting Fieldnote to keep the same official BF16 text reranker in system RAM while the GPU embeds text and images. In PowerShell set `$env:FIELDNOTE_RERANK_DEVICE = "cpu"`. Text reranking then uses host CPU time. Image retrieval continues on GPU.
-- **Packed FP4.** Linux uses the fused Triton activation packer when available. Windows defaults to CUDA tensor operations in PyTorch. Both feed the same packed NVIDIA weights to block-scaled `torch.nn.functional.scaled_mm`. To test a specific implementation, set `FIELDNOTE_NVFP4_PACKER` to `torch` or `triton`. A failing kernel check reports an error and exits with status 1. `fieldnote doctor --json` alone lists the driver inventory and package versions.
+- **Shared VRAM.** Both models default to GPU. Set `ELEPHAS_RERANK_DEVICE=cpu` before starting Elephas to keep the same official BF16 text reranker in system RAM while the GPU embeds text and images. In PowerShell set `$env:ELEPHAS_RERANK_DEVICE = "cpu"`. Text reranking then uses host CPU time. Image retrieval continues on GPU.
+- **Packed FP4.** Linux uses the fused Triton activation packer when available. Windows defaults to CUDA tensor operations in PyTorch. Both feed the same packed NVIDIA weights to block-scaled `torch.nn.functional.scaled_mm`. To test a specific implementation, set `ELEPHAS_NVFP4_PACKER` to `torch` or `triton`. A failing kernel check reports an error and exits with status 1. `elephas doctor --json` alone lists the driver inventory and package versions.
 - **Other Blackwell systems.** Use the PyTorch and torchvision builds for your driver, OS and architecture. On Jetson use the release appropriate to your JetPack stack. Run the same two checks before reporting a working configuration. The retrieval check needs the source checkout for its second image and uses a temporary notebook. [NVIDIA PyTorch for Jetson](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform/index.html)

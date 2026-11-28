@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image
 
-from fieldnote.store import Notebook
-from fieldnote.turn import from_turn
+from elephas.store import Notebook
+from elephas.turn import from_turn
 
 
 class NotebookTests(unittest.TestCase):

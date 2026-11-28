@@ -1,1 +1,0 @@
-"""Fieldnote local memory notebook."""

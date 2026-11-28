@@ -6,5 +6,5 @@ dist/
 *.egg-info/
 *.sqlite*
 .env
-.fieldnote/
+.elephas/
 .ruff_cache/

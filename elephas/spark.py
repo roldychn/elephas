@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 def search(base, query, scope, limit):
     if not base or urlsplit(base).scheme not in {"https", "http"}:
-        raise ValueError("Set FIELDNOTE_SPARK_URL to your Spark service URL")
+        raise ValueError("Set ELEPHAS_SPARK_URL to your Spark service URL")
     path = "/api/images/search" if scope == "images" else "/api/retrieve"
     data = {"query": query, "n_results": min(limit, 50)}
     if scope != "images":

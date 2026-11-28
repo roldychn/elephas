@@ -20,7 +20,7 @@ def decode_image(encoded):
 
 
 def serve(book, port, engine=None, demo=False):
-    assets = files("fieldnote").joinpath("web")
+    assets = files("elephas").joinpath("web")
     static = {
         "/favicon.png": ("favicon.png", "image/png"),
         "/": ("index.html", "text/html; charset=utf-8"),
@@ -31,7 +31,7 @@ def serve(book, port, engine=None, demo=False):
     }
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "Fieldnote"
+        server_version = "Elephas"
 
         def log_message(self, *args):
             pass
@@ -154,7 +154,7 @@ def serve(book, port, engine=None, demo=False):
             except Exception:
                 import logging
 
-                logging.exception("Fieldnote request failed")
+                logging.exception("Elephas request failed")
                 self.send(
                     500, {"error": "Notebook operation failed. See the server log."}
                 )
@@ -167,7 +167,7 @@ def serve(book, port, engine=None, demo=False):
 
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         print(
-            f"Fieldnote is ready at http://127.0.0.1:{server.server_port}  ({book.path})",
+            f"Elephas is ready at http://127.0.0.1:{server.server_port}  ({book.path})",
             flush=True,
         )
         try:

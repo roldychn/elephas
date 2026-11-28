@@ -343,7 +343,7 @@ nvtx = [
 ]
 
 [[package]]
-name = "fieldnote-rag"
+name = "elephas-mcp"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [

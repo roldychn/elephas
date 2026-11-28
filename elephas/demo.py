@@ -35,6 +35,6 @@ def seed(book):
         role="reference",
         quote="Eileen Collins in an orange flight suit, with a shuttle model in the background.",
         context="Image description: Eileen Collins in an orange flight suit, with a shuttle model in the background.",
-        image=files("fieldnote").joinpath("assets/astronaut.png").read_bytes(),
+        image=files("elephas").joinpath("assets/astronaut.png").read_bytes(),
         at="2025-05-12T11:00:00Z",
     )

@@ -6,7 +6,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from fieldnote.cli import main
+from elephas.cli import main
 
 
 class DoctorTest(unittest.TestCase):
@@ -16,7 +16,7 @@ class DoctorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "untouched.sqlite"
             with (
-                patch("fieldnote.doctor.driver_inventory", return_value=[]),
+                patch("elephas.doctor.driver_inventory", return_value=[]),
                 redirect_stdout(StringIO()) as stream,
             ):
                 main(["--db", str(db), "doctor", "--json"])
@@ -25,14 +25,14 @@ class DoctorTest(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.getenv("FIELDNOTE_TEST_NVFP4") == "1", "requires a Blackwell GPU and Triton"
+    os.getenv("ELEPHAS_TEST_NVFP4") == "1", "requires a Blackwell GPU and Triton"
 )
 class PackerTest(unittest.TestCase):
     def test_reference_codes_and_scales(self):
         import torch
 
-        from fieldnote.gpu.nvfp4_ops import pack_torch, swizzle
-        from fieldnote.gpu.pack_triton import pack_activation
+        from elephas.gpu.nvfp4_ops import pack_torch, swizzle
+        from elephas.gpu.pack_triton import pack_activation
 
         gen = torch.Generator(device="cuda").manual_seed(47)
         # Cover ties, signs, an all-zero group, a partial 512-wide tile and padded rows.

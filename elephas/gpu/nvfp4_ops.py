@@ -48,7 +48,7 @@ def pack_torch(x, input_quant_scale):
 
 
 def packer_name():
-    choice = os.environ.get("FIELDNOTE_NVFP4_PACKER", "auto").lower()
+    choice = os.environ.get("ELEPHAS_NVFP4_PACKER", "auto").lower()
     if choice == "auto":
         return (
             "triton"
@@ -56,7 +56,7 @@ def packer_name():
             else "torch"
         )
     if choice not in {"torch", "triton"}:
-        raise ValueError("FIELDNOTE_NVFP4_PACKER must be auto, torch or triton")
+        raise ValueError("ELEPHAS_NVFP4_PACKER must be auto, torch or triton")
     return choice
 
 

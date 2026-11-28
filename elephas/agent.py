@@ -9,7 +9,7 @@ from .server import decode_image
 
 
 def start(book, engine=None):
-    mcp = FastMCP("Fieldnote")
+    mcp = FastMCP("Elephas")
 
     @mcp.tool()
     def remember(
@@ -67,7 +67,7 @@ def start(book, engine=None):
         mime, data = book.asset(receipt)
         return Image(data=data, format=mime.split("/", 1)[1])
 
-    transcript = os.environ.get("FIELDNOTE_TRANSCRIPT")
+    transcript = os.environ.get("ELEPHAS_TRANSCRIPT")
     if transcript:
         from .turn import from_turn
 

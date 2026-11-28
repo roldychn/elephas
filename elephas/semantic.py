@@ -5,7 +5,7 @@ import os
 import threading
 from pathlib import Path
 
-MODEL_KEY = "nvfp4:74be9a95780080480b909a4ee4a1d3a70a63d09f:fieldnote-v1"
+MODEL_KEY = "nvfp4:74be9a95780080480b909a4ee4a1d3a70a63d09f:elephas-v1"
 
 
 class Semantic:
@@ -22,8 +22,8 @@ class Semantic:
         self.np = np
         paths = []
         for name, revision in (
-            ("FIELDNOTE_EMBED_DIR", REVISION),
-            ("FIELDNOTE_RERANK_DIR", RERANK_REVISION),
+            ("ELEPHAS_EMBED_DIR", REVISION),
+            ("ELEPHAS_RERANK_DIR", RERANK_REVISION),
         ):
             path = Path(os.environ.get(name, "")).expanduser()
             if not path.is_dir() or path.name != revision:
