@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fieldnote-rag"
+version = "0.1.0"
+description = "A local multimodal memory notebook with source quotes and revision history"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = ["Pillow>=10"]
+[project.optional-dependencies]
+agent = ["mcp>=1.12,<2"]
+[project.scripts]
+fieldnote = "fieldnote.cli:main"
+[tool.setuptools.packages.find]
+include = ["fieldnote", "fieldnote.*"]
+[tool.setuptools.package-data]
+fieldnote = ["assets/*", "assets/licenses/*", "web/*"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

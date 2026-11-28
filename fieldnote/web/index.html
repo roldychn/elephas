@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f1" />
+    <title>Fieldnote · Notebook</title>
+    <link rel="icon" href="/favicon.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a href="/" class="brand"
+          ><span class="mark" aria-hidden="true"></span>Fieldnote</a
+        >
+        <nav aria-label="Notebook views">
+          <button id="lib" aria-pressed="true">Notebook</button
+          ><button id="log" aria-pressed="false">Revision log</button>
+        </nav>
+        <span class="local"><i></i>On this device</span
+        ><button id="add" class="primary">
+          <b aria-hidden="true">＋</b> Add memory
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <h1 id="heading">Notebook</h1>
+          <p id="sub">Find decisions, source quotes, and original images.</p>
+        </div>
+        <div id="engine"></div>
+      </section>
+      <form id="search">
+        <span class="lens" aria-hidden="true"></span
+        ><input
+          id="q"
+          type="search"
+          aria-label="Search memories"
+          placeholder="Search your notebook…"
+          autocomplete="off"
+        /><label class="imagepick" title="Find visually similar images"
+          ><span aria-hidden="true">▧</span
+          ><span class="wide"> Search by image</span
+          ><input
+            id="similar"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Search by image" /></label
+        ><kbd>/</kbd>
+      </form>
+      <section class="layout">
+        <aside>
+          <div class="filters" role="group" aria-label="Memory filters">
+            <button data-scope="all" aria-pressed="true">All</button
+            ><button data-scope="owner" aria-pressed="false">My words</button
+            ><button data-scope="images" aria-pressed="false">Images</button>
+          </div>
+          <div class="listhead">
+            <span id="listlabel">Memories</span><span id="count"></span>
+          </div>
+          <div id="list"></div>
+          <button type="button" id="more" hidden>Load more</button>
+        </aside>
+        <article id="detail" aria-label="Memory evidence"></article>
+      </section>
+      <p id="status" role="status"></p>
+    </main>
+    <dialog id="editor">
+      <form id="save">
+        <div class="dialoghead">
+          <h2 id="formtitle">Add memory</h2>
+          <button id="close" type="button" aria-label="Close">×</button>
+        </div>
+        <label
+          >Title<input
+            name="title"
+            required
+            maxlength="240"
+            placeholder="What will you look for later?" /></label
+        ><label
+          >Source<input
+            name="source"
+            required
+            maxlength="512"
+            placeholder="Meeting, conversation, or document" /></label
+        ><label
+          >Original words<textarea
+            name="quote"
+            required
+            maxlength="12000"
+            rows="3"
+            placeholder="Paste the exact passage to keep"
+          ></textarea>
+        </label>
+        <details>
+          <summary>Include surrounding context</summary>
+          <label
+            >Source passage<textarea
+              name="context"
+              rows="3"
+              maxlength="32000"
+              placeholder="Include the exact quote within this passage"
+            ></textarea>
+          </label>
+        </details>
+        <label
+          >Authorship<select name="role">
+            <option value="owner">My words</option>
+            <option value="reference">Reference</option>
+          </select></label
+        ><label class="drop" id="drop"
+          >Attach or drop an image<input
+            type="file"
+            name="image"
+            accept="image/png,image/jpeg,image/webp"
+        /></label>
+        <p class="error" id="error" role="alert"></p>
+        <button class="primary" id="submit">Save memory</button>
+      </form>
+    </dialog>
+  </body>
+</html>
