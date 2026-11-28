@@ -6,6 +6,8 @@ Fieldnote 是可以核对原话的本地记忆本。每条决定都能打开出�
 
 ![Fieldnote 示例，左侧列出记忆，右侧显示照片和出处](docs/notebook.png)
 
+[观看 7 秒操作演示](docs/walkthrough.webp)
+
 ## 跑起来
 
 在仓库根目录运行，使用 Python 3.11 或更高版本。

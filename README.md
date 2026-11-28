@@ -6,6 +6,8 @@ Fieldnote is a local memory notebook for decisions and photographs. Open a searc
 
 ![Fieldnote's working demo with a library of editorial decisions and a NASA flight portrait](docs/notebook.png)
 
+[Watch the seven-second walkthrough](docs/walkthrough.webp)
+
 ## Try it
 
 From the repository root, using Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
