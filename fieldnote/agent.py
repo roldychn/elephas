@@ -1,5 +1,7 @@
 """Agent tools. The caller supplies its own visible turn and judges durability."""
 
+import os
+
 from mcp.server.fastmcp import FastMCP, Image
 
 from .retention import is_private
@@ -64,5 +66,27 @@ def start(book, engine=None):
         """Return the original bytes for an image receipt from this notebook."""
         mime, data = book.asset(receipt)
         return Image(data=data, format=mime.split("/", 1)[1])
+
+    transcript = os.environ.get("FIELDNOTE_TRANSCRIPT")
+    if transcript:
+        from .turn import from_turn
+
+        @mcp.tool()
+        def remember_from_turn(
+            title: str,
+            quote: str,
+            attachment: int | None = None,
+            replaces: str | None = None,
+        ) -> dict:
+            """Save one exact user quote from the configured native conversation. Verify the original
+            option question or embedded attachment. Use only for a durable, in-scope user choice."""
+            return from_turn(
+                book,
+                transcript,
+                title=title,
+                quote=quote,
+                attachment=attachment,
+                replaces=replaces,
+            )
 
     mcp.run(transport="stdio")

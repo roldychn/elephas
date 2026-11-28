@@ -61,7 +61,7 @@ def image_info(data):
                 .convert("L")
                 .resize((9, 8), Image.Resampling.LANCZOS)
             )
-            px = list(small.getdata())
+            px = small.tobytes()
     except (OSError, Image.DecompressionBombError) as exc:
         raise ValueError("Unreadable or oversized image") from exc
     bits = sum(
