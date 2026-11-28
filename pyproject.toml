@@ -4,14 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fieldnote-rag"
-version = "0.1.0"
-description = "A local multimodal memory notebook with source quotes and revision history"
+version = "0.2.0"
+description = "Local multimodal retrieval for NVIDIA DGX Spark, RTX Spark and Blackwell GPUs"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = ["Pillow>=10"]
 [project.optional-dependencies]
+models = [
+    "transformers==5.6.2",
+    "accelerate==1.13.0",
+    "safetensors==0.7.0; sys_platform != 'win32'",
+    "safetensors==0.8.0; sys_platform == 'win32'",
+    "sentencepiece==0.2.1",
+    "numpy",
+]
 agent = ["mcp>=1.12,<2"]
 [project.scripts]
 fieldnote = "fieldnote.cli:main"

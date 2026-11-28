@@ -17,7 +17,25 @@ On a configured Blackwell device, also run:
 python examples/check_blackwell.py
 ```
 
-The GPU example gives two images neutral captions and indexes actual pixels. It queries each by scene description, then uses each original as an image query and checks the returned bytes. The test creates a temporary notebook and removes it when finished.
+The GPU example starts a temporary server, uploads a flight portrait, a screenshot and two print decisions, then checks two scene descriptions, two image queries and two text queries over HTTP. Both images have neutral captions. It downloads and compares both originals byte for byte. The two text candidates exercise the reranker. Use `python examples/check_blackwell.py --rounds 5` to reproduce the table.
+
+## Blackwell hardware results for 0.2.0
+
+The six distinct queries returned the expected item first and both files matched their originals in all five completed runs below. Times are milliseconds on the loopback HTTP API. The three image columns show the median of five timed repetitions after one warm-up. The last column is the first uncached paper-size question with both decisions eligible for reranking. Repeated text queries can reuse reranker scores. The first scene request also builds the index. [Individual readings and runtime reports](blackwell-results.json)
+
+| Machine and release | Activation packer / text reranker placement | Describe portrait | Match portrait by image | Match screenshot by image | First paper question |
+| --- | --- | ---: | ---: | ---: | ---: |
+| GB10 · 0.1.0 | Triton / GPU | 10.0 | 67.2 | 235.9 | 55.4 |
+| GB10 · 0.2.0 | Triton / GPU | 11.2 | 68.1 | 240.3 | 75.4 |
+| GB10 · 0.2.0 | PyTorch / GPU | 32.0 | 194.5 | 701.9 | 85.1 |
+| RTX PRO 6000 · 0.2.0 | Triton / CPU | 11.1 | 39.5 | 80.6 | 114.6 |
+| RTX PRO 6000 · 0.2.0 | PyTorch / CPU | 27.1 | 84.7 | 141.7 | 121.7 |
+
+- **DGX Spark GB10.** Both models ran on the GPU. The original and new Linux defaults produced the same six first-place results. The portable PyTorch packer also passed, with higher image-query latency in this small workload.
+- **RTX PRO 6000 Blackwell Workstation Edition.** A separate inference job occupied most of the card. Fieldnote’s test process had a 2500 MiB PyTorch allocation cap. Version 0.1.0 failed to load both models in that budget. Version 0.2.0 completed all six cases with GPU encoding, host BF16 reranking and eight CPU threads. Minimum VRAM for other workloads remains unmeasured. A Chromium client also searched by scene and downloaded the exact original.
+- **Kernel parity.** On both Linux GPUs the two packers produced identical valid E2M1 bytes and FP8 block scales on six shape/scale combinations, including rounding ties, zero blocks and padded rows. The full suite passed 10/10 on each device. To reproduce, run `FIELDNOTE_TEST_NVFP4=1 python -m unittest discover -s tests -v` in a configured Linux GPU environment.
+- **RTX Spark N1X.** A binary-only resolver found all 43 dependencies for native Windows Arm64 CPython 3.12, including NVIDIA CUDA 13.4 wheels and safetensors 0.8.0. The Windows packer ran end to end on the two Linux GPUs. A physical N1X, its Windows driver and its actual retrieval latency remain unverified.
+- **Other Blackwell devices.** The hardware guide identifies candidates by compute capability. Device-specific results require an actual kernel check and the HTTP retrieval run.
 
 ## What was exercised for 0.1.0
 

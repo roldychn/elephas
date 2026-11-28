@@ -1,0 +1,72 @@
+# 在 NVIDIA Blackwell 上运行 Fieldnote
+
+[English](blackwell.md) · [实测与复测方法](validation.md)
+
+给两张图都写上“附件”，再搜“穿橙色航天服的人”。Fieldnote 用同一个 NVIDIA 官方 NVFP4 模型编码画面、文字和查询。文本候选交给官方 1B BF16 模型重排，点开命中项可以取回原图或核对原话。
+
+| 手里的设备 | 运行路径 | 验证进度 |
+| --- | --- | --- |
+| DGX Spark GB10 | DGX OS，Linux Arm64，统一内存 | 双模型上 GPU，HTTP 图文检索已实测 |
+| RTX Spark N1X 笔记本或小主机 | Windows 11 Arm64，统一内存 | 已按 CPython 3.12 验证原生 wheel 依赖解析，待 N1X 真机验收 |
+| RTX PRO 6000 Blackwell 工作站版 | Linux x86-64，独立显存 | GPU 嵌入与 CPU 重排组合已实测 |
+| 其他 RTX PRO Blackwell、GeForce RTX 50、B200/GB200、B300/GB300、Jetson Thor | 按系统与架构选择 CUDA 运行时 | 可运行下述两项检查，尚无这些设备的端到端成绩 |
+
+GB10 和 N1X 的计算能力都是 12.1。前者使用 Linux Arm64 软件栈，后者需要 Windows Arm64 安装包。统一内存还要留给系统和正在运行的应用；独显工作站应先看卡上剩余显存。[DGX Spark 规格](https://www.nvidia.com/en-us/products/workstations/dgx-spark/) · [RTX Spark 规格](https://www.nvidia.com/en-us/products/rtx-spark/) · [NVIDIA 计算能力表](https://developer.nvidia.com/cuda/gpus)
+
+## DGX Spark 与 Linux RTX 工作站
+
+在源码根目录执行。以下是两台实测设备使用的 Python 和 CUDA PyTorch 组合。多卡主机可以先用 `CUDA_VISIBLE_DEVICES` 只暴露选中的一张卡。
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu130
+python -m pip install '.[models]'
+fieldnote doctor --check
+```
+
+如有模型盘，先把 `HF_HOME` 指向该盘。下面两个目录必须保留下载器返回的提交号。重排器会加载该版本随附的 NVIDIA 模型代码。[嵌入模型卡](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [重排模型卡](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
+
+```sh
+export FIELDNOTE_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
+export FIELDNOTE_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
+python examples/check_blackwell.py
+fieldnote demo --gpu
+```
+
+如果独显正跑其他服务，可以在启动前执行 `export FIELDNOTE_RERANK_DEVICE=cpu`。GPU 仍负责画面和文本嵌入，原来的 BF16 模型在 CPU 上重排。两者默认都在 GPU。
+
+## RTX Spark 原生 Windows
+
+安装 NVIDIA 的 RTX Spark 驱动和 **Arm64 版 Python 3.12**，在项目目录打开 PowerShell。以下命令直接调用虚拟环境的解释器。Windows 默认用 PyTorch CUDA 算子打包激活值。[NVIDIA 原生开发说明](https://developer.nvidia.com/topics/ai/local-ai/port-apps) · [NVIDIA Windows Arm64 PyTorch 安装说明](https://forums.developer.nvidia.com/t/rtx-spark-getting-started-with-development/385976)
+
+```powershell
+python -c "import platform; print(platform.machine())"   # 应为 ARM64
+python -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install 'torch==2.14.0+cu134' 'torchvision==0.29.0+cu134' --extra-index-url https://pypi.nvidia.com/nvtorch_oot/
+& $py -m pip install '.[models]'
+& $py -m fieldnote doctor --check --json
+$hf = ".\.venv\Scripts\hf.exe"
+$env:FIELDNOTE_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
+$env:FIELDNOTE_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
+& $py examples/check_blackwell.py
+& $py -m fieldnote demo --gpu
+```
+
+## 第一次搜索
+
+打开 **http://127.0.0.1:7341**，点 **Images**，搜 *orange flight suit*。远程使用无显示器的 Spark 时，在客户端执行 `ssh -N -L 7341:127.0.0.1:7341 user@spark-host`，再打开同一地址。使用自己的笔记库时改用 `fieldnote serve --gpu`。
+
+`doctor --check` 会算一层真实的 NVFP4 投影并核对结果，不需要下载权重。源码里的 `examples/check_blackwell.py` 会另起临时服务，从浏览器同一套 HTTP 接口写入两张图和两条决定，再核对六次查询的首位命中与原图字节。其他 Blackwell 设备也可以按这两步验收。
+
+## 两台机器上的耗时
+
+下面是 HTTP 客户端用原图搜索同一张界面截图的耗时。每组先预热一轮，再取五次请求的中位数。每种已完成配置都通过了全部六个首位命中检查和两次原文件核对。
+
+| 设备 | 文本重排 | Linux 默认 Triton | PyTorch 路径 |
+| --- | --- | ---: | ---: |
+| DGX Spark GB10 | GPU | 240.3 毫秒 | 701.9 毫秒 |
+| RTX PRO 6000 Blackwell | CPU | 80.6 毫秒 | 141.7 毫秒 |
+
+GB10 上一版使用相同输入是 235.9 毫秒。RTX PRO 上另一项推理服务占着大部分显存，旧版在相同的 2500 MiB 测试分配上限内无法启动；新版可以保留原模型并完成检索。N1X 的实际延迟须在 Windows 真机上另测。[逐次读数与模型配置](blackwell-results.json)

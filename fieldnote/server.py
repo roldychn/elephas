@@ -73,6 +73,7 @@ def serve(book, port, engine=None, demo=False):
                     {
                         "demo": demo,
                         "engine": "Nemotron NVFP4" if engine else "SQLite FTS5",
+                        **({"gpu": engine.runtime} if engine else {}),
                     },
                 )
             if method == "GET" and path == "/api/notes":

@@ -11,10 +11,13 @@ MODEL_KEY = "nvfp4:74be9a95780080480b909a4ee4a1d3a70a63d09f:fieldnote-v1"
 class Semantic:
     def __init__(self):
         import numpy as np
+        import torch
 
+        from .gpu.nemotron_reranker import MODEL_ID as RERANK_MODEL
         from .gpu.nemotron_reranker import REVISION as RERANK_REVISION
         from .gpu.nemotron_reranker import NemotronReranker
-        from .gpu.nvfp4_embed import REVISION, Encoder
+        from .gpu.nvfp4_embed import MODEL_ID, REVISION, Encoder
+        from .gpu.nvfp4_ops import packer_name
 
         self.np = np
         paths = []
@@ -30,6 +33,13 @@ class Semantic:
             paths.append(path)
         self.encoder = Encoder(paths[0])
         self.reranker = NemotronReranker(paths[1])
+        self.runtime = {
+            "device": torch.cuda.get_device_name(self.encoder.device),
+            "encoder": MODEL_ID,
+            "activation_packer": packer_name(),
+            "reranker": RERANK_MODEL,
+            "rerank_device": self.reranker.device,
+        }
         self.lock = threading.RLock()
 
     @staticmethod

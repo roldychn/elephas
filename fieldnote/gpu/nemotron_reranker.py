@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -39,13 +40,16 @@ class NemotronReranker:
         model_dir = Path(model_dir)
         if model_dir.name != REVISION:
             raise ValueError("Unexpected revision for Nemotron text reranking")
+        self.device = os.environ.get("FIELDNOTE_RERANK_DEVICE", "cuda:0")
+        if self.device not in {"cpu", "cuda:0"}:
+            raise ValueError("FIELDNOTE_RERANK_DEVICE must be cpu or cuda:0")
         self.processor = AutoProcessor.from_pretrained(model_dir, local_files_only=True)
         self.model, info = AutoModelForSequenceClassification.from_pretrained(
             model_dir,
             trust_remote_code=True,
             local_files_only=True,
             dtype=torch.bfloat16,
-            device_map={"": "cuda:0"},
+            device_map={"": self.device},
             attn_implementation="sdpa",
             output_loading_info=True,
         )
@@ -107,7 +111,8 @@ class NemotronReranker:
                 else slice(None, width)
             )
             data = {
-                k: v[group, span].contiguous().to("cuda:0") for k, v in inputs.items()
+                k: v[group, span].contiguous().to(self.device)
+                for k, v in inputs.items()
             }
             logits.append(self.model(**data).logits.squeeze(-1).float())
             positions.extend(group)

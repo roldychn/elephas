@@ -1,14 +1,29 @@
 # Fieldnote
 
-[English](README.md) · [代理接入](docs/agents.md) · [Blackwell GPU 部署](docs/blackwell.md)
+[English](README.md) · [代理接入](docs/agents.md) · [Blackwell GPU 部署](docs/blackwell.zh-CN.md)
 
-Fieldnote 是可以核对原话的本地记忆本。每条决定都能打开出处，改主意后能找回旧版本。照片保存原始文件，文字、修订关系和图片都在同一个 SQLite 数据库里。
+Fieldnote 是为 **NVIDIA DGX Spark、RTX Spark 和其他 Blackwell GPU** 编写的本地图文记忆本。可以写下会议决定，也可以存一张没有说明的照片。以后凭一句“穿橙色航天服的人”找回原图，或者打开某次决定，核对原话、出处和修订历史。
 
-![Fieldnote 示例，左侧列出记忆，右侧显示照片和出处](docs/notebook.png)
+**按设备安装**　[DGX Spark 与 Linux RTX 工作站](docs/blackwell.zh-CN.md#dgx-spark-与-linux-rtx-工作站) · [Windows Arm64 的 RTX Spark](docs/blackwell.zh-CN.md#rtx-spark-原生-windows) · [其他 Blackwell 设备](docs/blackwell.zh-CN.md)
+
+图文共用官方 **Nemotron-3.5-Embed-1B-NVFP4**，文本重排使用官方 **Nemotron-3.5-Rerank-1B-BF16**。GB10 和 RTX PRO 6000 Blackwell 已有 Linux 真机检索结果。RTX Spark 有独立的 Windows 原生安装步骤，N1X 真机检索待验收。[查看实测](docs/validation.md)
+
+![Fieldnote 示例，左侧列出记忆，右侧显示照片和出处](docs/blackwell-notebook.webp)
 
 [观看 7 秒操作演示](docs/walkthrough.webp)
 
-## 跑起来
+## 用 GPU 找图
+
+按对应设备的指南配置好后，在同一环境执行以下命令。
+
+```sh
+fieldnote doctor --check
+fieldnote demo --gpu
+```
+
+打开 **http://127.0.0.1:7341**，点 **Images**，搜索 *a woman in an orange space suit*，就能打开并下载原始照片。
+
+## 用 CPU 体验笔记本
 
 在仓库根目录运行，使用 Python 3.11 或更高版本。
 
@@ -30,7 +45,7 @@ fieldnote recall "封面" --scope owner
 
 - 在浏览器中选择 **Revise memory** 修订决定。命令行的 `history` 能看整条修订链，`recall --as-of` 能按指定时点查当时有效的版本。
 - 写入时传 `--source-file`，程序会在提供的原文中核对引句。使用 `from-turn` 可从指定 Codex 会话核对用户消息和原问题。代理可以通过 MCP 在对话中调用这些能力。[接入说明](docs/agents.md)
-- 上传、拖入图片或用 `--image` 关联原图。CPU 模式按说明文字查图片，并支持按外观找相似图片。Blackwell GPU 模式可以直接用自然语言搜索画面，图文共用 NVIDIA 官方 Nemotron NVFP4 嵌入模型，文本重排使用官方 1B BF16。[模型与部署](docs/blackwell.md)
+- 上传、拖入图片或用 `--image` 关联原图。CPU 模式按说明文字查图片，并支持按外观找相似图片。Blackwell GPU 模式可以直接用自然语言搜索画面，图文共用 NVIDIA 官方 Nemotron NVFP4 嵌入模型，文本重排使用官方 1B BF16。[模型与部署](docs/blackwell.zh-CN.md)
 - 数据默认在 `~/.local/share/fieldnote`。可以用 `FIELDNOTE_HOME` 或全局参数 `--db` 指定位置。浏览器仅监听本机。备份请用 SQLite backup API，或先停止写入。运行 `forget-chain` 会删除指定记忆的整条修订链及失去引用的原图。
 
 原话检索返回的是候选，需要结合来源、上下文和日期判断。当前 GPU 版面向个人笔记库，按筛选范围扫描向量。[复测记录及边界](docs/validation.md)

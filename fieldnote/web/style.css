@@ -179,7 +179,8 @@ nav button[aria-pressed="true"] {
     11px/1.4 ui-monospace,
     monospace;
   color: var(--soft);
-  white-space: nowrap;
+  max-width: 32ch;
+  text-align: end;
 }
 #search {
   display: flex;

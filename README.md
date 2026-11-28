@@ -2,13 +2,28 @@
 
 [简体中文](README.zh-CN.md) · [Agent tools](docs/agents.md) · [Blackwell GPU setup](docs/blackwell.md)
 
-Fieldnote is a local memory notebook for decisions and photographs. Open a search result to see the original words, where they came from, and what changed. Text, image originals, and revision history live in one SQLite file.
+Fieldnote is a local multimodal memory notebook for **NVIDIA DGX Spark, RTX Spark and other Blackwell GPUs**. Give it a meeting decision or a photo. Later, search for the words you remember or describe what you saw. Every hit opens its source quote or original file, and a corrected decision keeps its history.
 
-![Fieldnote's working demo with a library of editorial decisions and a NASA flight portrait](docs/notebook.png)
+**Choose your device.** [DGX Spark and Linux RTX](docs/blackwell.md#dgx-spark-and-linux-workstations) · [RTX Spark on Windows Arm64](docs/blackwell.md#rtx-spark-on-windows-11-arm64) · [Other Blackwell devices](docs/blackwell.md#choose-your-machine)
+
+The GPU backend reads NVIDIA’s **Nemotron-3.5-Embed-1B-NVFP4** checkpoint directly for both text and pixels. **Nemotron-3.5-Rerank-1B-BF16** reranks text. The Linux walkthrough has been exercised on GB10 and RTX PRO 6000 Blackwell. RTX Spark has a native Windows installation path and a checkpoint-free kernel check. Its physical-device run is pending. [Hardware results](docs/validation.md)
+
+![Fieldnote's working demo with a library of editorial decisions and a NASA flight portrait](docs/blackwell-notebook.webp)
 
 [Watch the seven-second walkthrough](docs/walkthrough.webp)
 
-## Try it
+## Run on your GPU
+
+After following the setup for your device, run these commands in the same Python environment.
+
+```sh
+fieldnote doctor --check
+fieldnote demo --gpu
+```
+
+Open **Images** and search *a woman in an orange space suit*. Open the result to retrieve the original photo. The notebook listens on **http://127.0.0.1:7341**.
+
+## Preview on CPU
 
 From the repository root, using Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
 

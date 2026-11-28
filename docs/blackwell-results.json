@@ -1,0 +1,423 @@
+{
+  "gb10-final-before": {
+    "top1_unique_cases": 6,
+    "exact_originals": 2,
+    "first_ms": {
+      "scene_1": 1244.6,
+      "image_1": 65.7,
+      "scene_2": 33.2,
+      "image_2": 244.7,
+      "paper": 55.4,
+      "binding": 28.1
+    },
+    "warm_rounds": 5,
+    "warm_ms": {
+      "scene_1": [
+        12.2,
+        9.7,
+        10.0,
+        9.7,
+        10.6
+      ],
+      "image_1": [
+        68.2,
+        67.2,
+        66.4,
+        75.7,
+        65.3
+      ],
+      "scene_2": [
+        12.3,
+        10.2,
+        10.3,
+        10.7,
+        32.6
+      ],
+      "image_2": [
+        245.6,
+        238.8,
+        233.9,
+        233.4,
+        235.9
+      ],
+      "paper": [
+        16.0,
+        12.6,
+        12.6,
+        15.6,
+        15.2
+      ],
+      "binding": [
+        10.9,
+        9.7,
+        10.0,
+        33.5,
+        11.6
+      ]
+    },
+    "warm_median_ms": {
+      "scene_1": 10.0,
+      "image_1": 67.2,
+      "scene_2": 10.7,
+      "image_2": 235.9,
+      "paper": 15.2,
+      "binding": 10.9
+    },
+    "startup_s": 32.87,
+    "runtime": null
+  },
+  "gb10-final-triton": {
+    "top1_unique_cases": 6,
+    "exact_originals": 2,
+    "first_ms": {
+      "scene_1": 1255.6,
+      "image_1": 80.9,
+      "scene_2": 38.0,
+      "image_2": 247.6,
+      "paper": 75.4,
+      "binding": 49.7
+    },
+    "warm_rounds": 5,
+    "warm_ms": {
+      "scene_1": [
+        32.4,
+        11.2,
+        11.2,
+        11.3,
+        10.3
+      ],
+      "image_1": [
+        79.4,
+        69.7,
+        67.3,
+        68.1,
+        67.9
+      ],
+      "scene_2": [
+        32.4,
+        11.1,
+        11.0,
+        11.0,
+        11.0
+      ],
+      "image_2": [
+        241.3,
+        235.8,
+        240.3,
+        249.2,
+        234.7
+      ],
+      "paper": [
+        14.8,
+        14.1,
+        12.9,
+        34.9,
+        35.0
+      ],
+      "binding": [
+        11.6,
+        11.6,
+        10.5,
+        11.8,
+        33.3
+      ]
+    },
+    "warm_median_ms": {
+      "scene_1": 11.2,
+      "image_1": 68.1,
+      "scene_2": 11.0,
+      "image_2": 240.3,
+      "paper": 14.8,
+      "binding": 11.6
+    },
+    "startup_s": 31.36,
+    "runtime": {
+      "device": "NVIDIA GB10",
+      "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
+      "activation_packer": "triton",
+      "reranker": "nvidia/Nemotron-3.5-Rerank-1B-BF16",
+      "rerank_device": "cuda:0"
+    }
+  },
+  "gb10-final-torch": {
+    "top1_unique_cases": 6,
+    "exact_originals": 2,
+    "first_ms": {
+      "scene_1": 1569.5,
+      "image_1": 213.6,
+      "scene_2": 49.9,
+      "image_2": 701.1,
+      "paper": 85.1,
+      "binding": 43.5
+    },
+    "warm_rounds": 5,
+    "warm_ms": {
+      "scene_1": [
+        32.0,
+        53.7,
+        58.8,
+        29.0,
+        28.2
+      ],
+      "image_1": [
+        194.8,
+        210.6,
+        194.5,
+        194.2,
+        193.3
+      ],
+      "scene_2": [
+        48.9,
+        29.4,
+        53.2,
+        30.4,
+        49.4
+      ],
+      "image_2": [
+        701.9,
+        703.2,
+        701.2,
+        712.0,
+        698.7
+      ],
+      "paper": [
+        57.1,
+        29.7,
+        49.7,
+        29.2,
+        48.8
+      ],
+      "binding": [
+        28.4,
+        27.1,
+        28.4,
+        50.1,
+        29.8
+      ]
+    },
+    "warm_median_ms": {
+      "scene_1": 32.0,
+      "image_1": 194.5,
+      "scene_2": 48.9,
+      "image_2": 701.9,
+      "paper": 48.8,
+      "binding": 28.4
+    },
+    "startup_s": 30.88,
+    "runtime": {
+      "device": "NVIDIA GB10",
+      "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
+      "activation_packer": "torch",
+      "reranker": "nvidia/Nemotron-3.5-Rerank-1B-BF16",
+      "rerank_device": "cuda:0"
+    }
+  },
+  "pro-final-triton": {
+    "top1_unique_cases": 6,
+    "exact_originals": 2,
+    "first_ms": {
+      "scene_1": 643.0,
+      "image_1": 39.9,
+      "scene_2": 10.7,
+      "image_2": 81.3,
+      "paper": 114.6,
+      "binding": 84.3
+    },
+    "warm_rounds": 5,
+    "warm_ms": {
+      "scene_1": [
+        11.1,
+        10.5,
+        9.6,
+        13.2,
+        11.3
+      ],
+      "image_1": [
+        42.6,
+        37.7,
+        39.5,
+        39.5,
+        39.1
+      ],
+      "scene_2": [
+        9.7,
+        10.4,
+        9.7,
+        10.1,
+        9.9
+      ],
+      "image_2": [
+        80.6,
+        80.5,
+        79.3,
+        82.3,
+        81.1
+      ],
+      "paper": [
+        9.9,
+        9.9,
+        10.4,
+        10.0,
+        10.1
+      ],
+      "binding": [
+        9.8,
+        10.3,
+        9.2,
+        10.8,
+        9.4
+      ]
+    },
+    "warm_median_ms": {
+      "scene_1": 11.1,
+      "image_1": 39.5,
+      "scene_2": 9.9,
+      "image_2": 80.6,
+      "paper": 10.0,
+      "binding": 9.8
+    },
+    "startup_s": 4.07,
+    "runtime": {
+      "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+      "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
+      "activation_packer": "triton",
+      "reranker": "nvidia/Nemotron-3.5-Rerank-1B-BF16",
+      "rerank_device": "cpu"
+    }
+  },
+  "pro-final-torch": {
+    "top1_unique_cases": 6,
+    "exact_originals": 2,
+    "first_ms": {
+      "scene_1": 606.3,
+      "image_1": 84.9,
+      "scene_2": 27.8,
+      "image_2": 142.7,
+      "paper": 121.7,
+      "binding": 108.7
+    },
+    "warm_rounds": 5,
+    "warm_ms": {
+      "scene_1": [
+        29.5,
+        26.7,
+        27.1,
+        27.0,
+        27.8
+      ],
+      "image_1": [
+        87.4,
+        82.6,
+        84.7,
+        86.5,
+        84.5
+      ],
+      "scene_2": [
+        32.9,
+        26.4,
+        28.7,
+        27.6,
+        28.4
+      ],
+      "image_2": [
+        141.7,
+        141.6,
+        144.2,
+        144.8,
+        140.1
+      ],
+      "paper": [
+        26.8,
+        27.4,
+        29.0,
+        29.5,
+        28.2
+      ],
+      "binding": [
+        28.5,
+        27.5,
+        26.6,
+        28.5,
+        28.3
+      ]
+    },
+    "warm_median_ms": {
+      "scene_1": 27.1,
+      "image_1": 84.7,
+      "scene_2": 28.4,
+      "image_2": 141.7,
+      "paper": 28.2,
+      "binding": 28.3
+    },
+    "startup_s": 3.97,
+    "runtime": {
+      "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+      "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
+      "activation_packer": "torch",
+      "reranker": "nvidia/Nemotron-3.5-Rerank-1B-BF16",
+      "rerank_device": "cpu"
+    }
+  },
+  "driver_checks": {
+    "gb10-doctor": {
+      "host": "Linux aarch64",
+      "driver_devices": [
+        {
+          "name": "NVIDIA GB10",
+          "compute_capability": "12.1",
+          "driver": "580.178.04"
+        }
+      ],
+      "packages": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0+cu130",
+        "triton": "3.6.0",
+        "transformers": "5.6.2"
+      },
+      "kernel": "passed",
+      "device": "NVIDIA GB10",
+      "cuda_runtime": "13.0",
+      "packer": "triton"
+    },
+    "pro-doctor-triton": {
+      "host": "Linux x86_64",
+      "driver_devices": [
+        {
+          "name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+          "compute_capability": "12.0",
+          "driver": "595.99.02"
+        }
+      ],
+      "packages": {
+        "torch": "2.11.0+cu130",
+        "torchvision": "0.26.0+cu130",
+        "triton": "3.6.0",
+        "transformers": "5.6.2"
+      },
+      "kernel": "passed",
+      "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+      "cuda_runtime": "13.0",
+      "packer": "triton"
+    },
+    "pro-doctor-torch": {
+      "host": "Linux x86_64",
+      "driver_devices": [
+        {
+          "name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+          "compute_capability": "12.0",
+          "driver": "595.99.02"
+        }
+      ],
+      "packages": {
+        "torch": "2.11.0+cu130",
+        "torchvision": "0.26.0+cu130",
+        "triton": "3.6.0",
+        "transformers": "5.6.2"
+      },
+      "kernel": "passed",
+      "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+      "cuda_runtime": "13.0",
+      "packer": "torch"
+    }
+  }
+}

@@ -1,46 +1,12 @@
 """Inference from packed compressed-tensors NVFP4 weights on Blackwell."""
 
+import os
+import sys
+from importlib.util import find_spec
+
 import torch
-import triton
-import triton.language as tl
 from torch import nn
 from torch.nn.functional import ScalingType, SwizzleType, scaled_mm
-
-
-@triton.jit
-def _pack_activation(
-    x, packed, scales, global_scale, rows, K: tl.constexpr, BLOCK: tl.constexpr
-):
-    row = tl.program_id(0)
-    col = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
-    val = tl.load(x + row * K + col, mask=(row < rows) & (col < K), other=0.0).to(
-        tl.float32
-    )
-    quant_scale = tl.load(global_scale)
-    groups = val.reshape((BLOCK // 16, 16))
-    maxima = tl.max(tl.abs(groups), 1)
-    exp_scale = tl.minimum(maxima * (quant_scale / 6.0), 448.0).to(tl.float8e4nv)
-    fscale = exp_scale.to(tl.float32)
-    inv = tl.where(fscale > 0, quant_scale / fscale, 0.0)
-    scaled = (groups * inv[:, None]).reshape((BLOCK // 2, 2))
-    even, odd = tl.split(scaled)
-    payload = tl.inline_asm_elementwise(
-        asm="{ .reg .b8 fp; cvt.rn.satfinite.e2m1x2.f32 fp, $2, $1; mov.b32 $0, {fp,fp,fp,fp}; }",
-        constraints="=r,f,f",
-        args=[even, odd],
-        dtype=tl.int32,
-        is_pure=True,
-        pack=1,
-    )
-    byte_col = tl.program_id(1) * (BLOCK // 2) + tl.arange(0, BLOCK // 2)
-    tl.store(
-        packed + row * (K // 2) + byte_col, payload.to(tl.uint8), mask=byte_col < K // 2
-    )
-    block_col = tl.program_id(1) * (BLOCK // 16) + tl.arange(0, BLOCK // 16)
-    # cuBLASLt 128-row x 4-scale tile, each row split into four 32-row slices.
-    index = ((row // 128) * (K // 64) + block_col // 4) * 512
-    index += (row % 32) * 16 + (row % 128 // 32) * 4 + block_col % 4
-    tl.store(scales + index, exp_scale, mask=block_col < K // 16)
 
 
 def swizzle(scales):
@@ -59,28 +25,39 @@ def swizzle(scales):
     )
 
 
-def pack_activation(x, input_quant_scale):
+def pack_torch(x, input_quant_scale):
+    """Pack activations into E2M1 pairs using CUDA tensor operations."""
     rows, width = x.shape
-    padded = triton.cdiv(rows, 16) * 16
-    packed = torch.empty((padded, width // 2), device=x.device, dtype=torch.uint8)
-    scales = torch.empty(
-        (triton.cdiv(padded, 128) * 128 * width // 16,),
-        device=x.device,
-        dtype=torch.float8_e4m3fn,
-    )
-    # Unused scale rows at the end of a tile are never read for a valid output row.
-    block = 512
-    _pack_activation[(padded, triton.cdiv(width, block))](
-        x.contiguous(),
-        packed,
-        scales,
-        input_quant_scale,
-        rows,
-        width,
-        block,
-        num_warps=4,
-    )
-    return packed.view(torch.float4_e2m1fn_x2), scales
+    groups = x.float().reshape(rows, width // 16, 16)
+    maxima = groups.abs().amax(dim=-1)
+    scale = (maxima * (input_quant_scale / 6)).clamp(max=448).to(torch.float8_e4m3fn)
+    fscale = scale.float()
+    inv = torch.where(fscale > 0, input_quant_scale / fscale, 0.0)
+    values = groups * inv.unsqueeze(-1)
+    magnitude = values.abs()
+    # Midpoints of the eight positive E2M1 codes. At a tie, choose the even code.
+    edges = values.new_tensor([0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0])
+    codes = torch.bucketize(magnitude, edges, out_int32=True).to(torch.uint8)
+    codes += (magnitude == 0.75) | (magnitude == 1.75) | (magnitude == 3.5)
+    codes |= torch.signbit(values).to(torch.uint8) << 3
+    pairs = codes.reshape(rows, width // 2, 2)
+    packed = pairs[..., 0] | (pairs[..., 1] << 4)
+    if rows % 16:
+        packed = nn.functional.pad(packed, (0, 0, 0, (-rows) % 16))
+    return packed.view(torch.float4_e2m1fn_x2), swizzle(scale)
+
+
+def packer_name():
+    choice = os.environ.get("FIELDNOTE_NVFP4_PACKER", "auto").lower()
+    if choice == "auto":
+        return (
+            "triton"
+            if sys.platform.startswith("linux") and find_spec("triton")
+            else "torch"
+        )
+    if choice not in {"torch", "triton"}:
+        raise ValueError("FIELDNOTE_NVFP4_PACKER must be auto, torch or triton")
+    return choice
 
 
 class NVFP4Linear(nn.Module):
@@ -88,6 +65,12 @@ class NVFP4Linear(nn.Module):
         self, packed, block_scale, weight_global_scale, input_global_scale, bias=None
     ):
         super().__init__()
+        if packer_name() == "triton":
+            from .pack_triton import pack_activation
+
+            self.pack = pack_activation
+        else:
+            self.pack = pack_torch
         self.out_features, kbytes = packed.shape
         self.in_features = 2 * kbytes
         if (
@@ -127,7 +110,7 @@ class NVFP4Linear(nn.Module):
 
     def forward(self, x):
         src = x.reshape(-1, self.in_features)
-        activations, scale = pack_activation(src, self.aquant)
+        activations, scale = self.pack(src, self.aquant)
         recipe = [ScalingType.BlockWise1x16, ScalingType.TensorWise]
         layout = [SwizzleType.SWIZZLE_32_4_4]
         result = scaled_mm(

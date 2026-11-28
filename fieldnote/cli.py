@@ -23,6 +23,13 @@ def main(argv=None):
         help="SQLite notebook path (demo uses a separate sample notebook)",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
+    doctor = sub.add_parser(
+        "doctor", help="identify the GPU runtime and test packed NVFP4"
+    )
+    doctor.add_argument(
+        "--check", action="store_true", help="run a checkpoint-free FP4 projection"
+    )
+    doctor.add_argument("--json", action="store_true")
     for name in ("demo", "serve"):
         serve = sub.add_parser(
             name,
@@ -91,6 +98,11 @@ def main(argv=None):
 
 
 def run(a):
+    if a.cmd == "doctor":
+        from .doctor import doctor
+
+        doctor(a.check, a.json)
+        return
     if a.cmd == "recall" and a.spark:
         from .spark import search
 

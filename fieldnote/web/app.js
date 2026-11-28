@@ -315,7 +315,12 @@ document.addEventListener("keydown", (e) => {
 });
 run(async () => {
   const info = await api("/api/info");
-  $("#engine").textContent = info.engine;
+  $("#engine").textContent = info.gpu
+    ? `${info.engine} · ${info.gpu.device}`
+    : info.engine;
+  if (info.gpu) {
+    $("#engine").title = `${info.gpu.encoder} (${info.gpu.activation_packer}) · ${info.gpu.reranker} (${info.gpu.rerank_device})`;
+  }
   if (info.demo) {
     $("#heading").textContent = "Mission notebook";
     $("#sub").textContent =

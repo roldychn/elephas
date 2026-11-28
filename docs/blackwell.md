@@ -1,26 +1,69 @@
-# Semantic search on Blackwell
+# Run Fieldnote on NVIDIA Blackwell
 
-Fieldnote can use the same published encoder for text queries, passages, and image pixels. The packed NVFP4 linear layers read NVIDIA's checkpoint directly. The text reranker processes the text candidates. Image slots retain their multimodal ranking. The small CPU notebook is also usable on machines without CUDA.
+[简体中文](blackwell.zh-CN.md) · [Retrieval checks and measurements](validation.md)
 
-| Component | Tested checkpoint |
-| --- | --- |
-| Image and text embeddings, 2048 dimensions | [NVIDIA Nemotron-3.5-Embed-1B-NVFP4](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4), revision `74be9a95780080480b909a4ee4a1d3a70a63d09f` |
-| Text reranking | [NVIDIA Nemotron-3.5-Rerank-1B-BF16](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16), revision `3beced21c39e9b7749480654af0a73fa9b343d4d` |
+Give two photos the same caption, then search for *a woman in an orange space suit*. Fieldnote reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A separate 1B BF16 model reranks text candidates. Opening a result returns the original quote or file.
 
-The verified device is a DGX Spark GB10 running Linux arm64, Python 3.12, CUDA 13.0, PyTorch 2.11.0+cu130, torchvision 0.26.0+cu130 and Triton 3.6.0. Use a CUDA-enabled PyTorch distribution built for your Blackwell system. The key operator is `torch.nn.functional.scaled_mm` with blockwise FP4 support. Other GPU architectures and software combinations are unverified.
+## Choose your machine
 
-In that environment install the package and the model dependencies:
+| Device | Platform | Fieldnote verification |
+| --- | --- | --- |
+| DGX Spark, GB10 (SM 12.1) | DGX OS / Linux Arm64, unified memory | Text, scene and image search through the HTTP server, with both models on GPU |
+| RTX Spark, N1X (SM 12.1) | Windows 11 Arm64, unified memory, laptops and compact desktops | CPython 3.12 Arm64 wheel resolution verified. Physical N1X run pending |
+| RTX PRO 6000 Blackwell Workstation Edition (SM 12.0) | Linux x86-64, dedicated VRAM | HTTP retrieval with GPU encoding and CPU reranking on a shared card |
+| Other RTX PRO Blackwell and GeForce RTX 50 series (SM 12.0) | Match your OS and CPU architecture | Candidate devices. Run the kernel and retrieval checks |
+| B200 / GB200 (SM 10.0), B300 / GB300 (SM 10.3), Jetson Thor T5000 / T4000 (SM 11.0) | Server or embedded Linux, vendor runtime | Candidate devices. Use a compatible GPU image or JetPack environment |
+
+DGX Spark and RTX Spark share a compute capability. Each needs wheels built for its operating system and CPU architecture. Dedicated cards have their own VRAM budget. On unified-memory systems the OS and other applications share the pool. [NVIDIA DGX Spark](https://www.nvidia.com/en-us/products/workstations/dgx-spark/) · [NVIDIA RTX Spark](https://www.nvidia.com/en-us/products/rtx-spark/) · [NVIDIA CUDA device table](https://developer.nvidia.com/cuda/gpus)
+
+## DGX Spark and Linux workstations
+
+From the source checkout, create an isolated environment. These versions match the two Linux test machines. The upstream CUDA 13.0 index contains CPython 3.12 wheels for Linux aarch64 and x86-64. Start with a compatible NVIDIA driver. On a shared or multi-GPU server, set `CUDA_VISIBLE_DEVICES` before starting Fieldnote to expose just the intended device. Fieldnote runs a single GPU per process. [PyTorch CUDA wheels](https://pytorch.org/get-started/previous-versions/#v2110)
 
 ```sh
-python -m pip install . 'transformers==5.6.2' 'accelerate==1.13.0' 'safetensors==0.7.0' 'sentencepiece==0.2.1' numpy
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu130
+python -m pip install '.[models]'
+fieldnote doctor --check
 ```
 
-Review the model cards, then download the pinned snapshots. Set `HF_HOME` first to keep weights on your model volume. The reranker uses the official checkpoint's model code.
+Review the two model cards before downloading. The text reranker loads Python code from the pinned NVIDIA snapshot. Set `HF_HOME` to a directory on your model volume if desired. Keep the revision directory names returned by the downloader. [NVFP4 embedding model](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [BF16 reranker](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
 
 ```sh
 export FIELDNOTE_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
 export FIELDNOTE_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
+python examples/check_blackwell.py
 fieldnote demo --gpu
 ```
 
-Try **a woman in an orange flight suit** under **Images**. The stored visual vector comes from image pixels. On a personal notebook, `fieldnote index` precomputes missing vectors, and `fieldnote serve --gpu` indexes newly added memories on search. The database preserves original bytes and records the encoder version on each vector. CPU and GPU clients can share a notebook. Model weights are excluded from the repository and wheel.
+Open **http://127.0.0.1:7341**, select **Images** and search for *orange flight suit*. For a headless Spark, run `ssh -N -L 7341:127.0.0.1:7341 user@spark-host` from your client, then open the same address. Use matching ports if you change 7341. To keep your own notes use `fieldnote serve --gpu`. Run `fieldnote index` to precompute missing vectors in your personal notebook.
+
+## RTX Spark on Windows 11 Arm64
+
+Use native **Arm64 Python 3.12**, the NVIDIA driver for RTX Spark and CUDA-compatible Windows Arm64 wheels. NVIDIA's Windows repository has the CPython 3.12 torch and torchvision builds used in this recipe. The Windows model extra selects safetensors 0.8.0, which publishes a native Arm64 wheel. Start in PowerShell in the checkout. The explicit interpreter paths work with the default PowerShell script execution policy. [NVIDIA porting guide](https://developer.nvidia.com/topics/ai/local-ai/port-apps) · [NVIDIA Windows Arm64 PyTorch setup](https://forums.developer.nvidia.com/t/rtx-spark-getting-started-with-development/385976)
+
+```powershell
+python -c "import platform; print(platform.machine())"   # ARM64
+python -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install 'torch==2.14.0+cu134' 'torchvision==0.29.0+cu134' --extra-index-url https://pypi.nvidia.com/nvtorch_oot/
+& $py -m pip install '.[models]'
+& $py -m fieldnote doctor --check --json
+```
+
+A passing probe means this process ran the encoder's packed FP4 projection and returned the expected values. Continue with both checkpoints to exercise the vision processor, tokenizer, ranking and file recovery.
+
+```powershell
+$hf = ".\.venv\Scripts\hf.exe"
+$env:FIELDNOTE_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
+$env:FIELDNOTE_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
+& $py examples/check_blackwell.py
+& $py -m fieldnote demo --gpu
+```
+
+## Runtime choices
+
+- **Shared VRAM.** Both models default to GPU. Set `FIELDNOTE_RERANK_DEVICE=cpu` before starting Fieldnote to keep the same official BF16 text reranker in system RAM while the GPU embeds text and images. In PowerShell set `$env:FIELDNOTE_RERANK_DEVICE = "cpu"`. Text reranking then uses host CPU time. Image retrieval continues on GPU.
+- **Packed FP4.** Linux uses the fused Triton activation packer when available. Windows defaults to CUDA tensor operations in PyTorch. Both feed the same packed NVIDIA weights to block-scaled `torch.nn.functional.scaled_mm`. To test a specific implementation, set `FIELDNOTE_NVFP4_PACKER` to `torch` or `triton`. A failing kernel check reports an error and exits with status 1. `fieldnote doctor --json` alone lists the driver inventory and package versions.
+- **Other Blackwell systems.** Use the PyTorch and torchvision builds for your driver, OS and architecture. On Jetson use the release appropriate to your JetPack stack. Run the same two checks before reporting a working configuration. The retrieval check needs the source checkout for its second image and uses a temporary notebook. [NVIDIA PyTorch for Jetson](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform/index.html)
