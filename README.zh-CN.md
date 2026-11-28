@@ -22,6 +22,7 @@ loopback HTTP 五轮预热中位数：
 - 图片像素和文字共用一个官方 **Nemotron-3.5-Embed-1B-NVFP4**，文本候选由官方 **Nemotron-3.5-Rerank-1B-BF16** 重排。
 - 工作站一行是另一推理任务占用大部分显卡、PyTorch 显存限 2.5 GiB、BF16 重排放 CPU 时测得；Spark 一行的两个模型都在 GPU 上。
 - Triton 与 PyTorch 两套 NVFP4 打包内核在所有测试形状上产出逐字节一致的 E2M1 与 FP8 block scale（每台 GPU 10/10）。
+- **NVFP4 把占用压低。** 同一个官方 1B 编码器 checkpoint，NVFP4 在盘上只有 1.2 GB，BF16 版是 3.0 GB。两个模型都在 GPU 时，整个检索栈在 Spark 上 torch 峰值 allocated 4.22 GiB、reserved 4.25 GiB。配好 GPU 环境后运行 `python examples/vram_probe.py` 可复现。
 - 服务启动要加载两个模型权重（Spark 约 31 秒，原始读数里有每次报告），表中耗时不含启动。测试库是个人规模，不是语料库跑分。
 - 完整口径、失败轮次说明与逐轮读数见 [验收记录](docs/validation.md) · [blackwell-results.json](docs/blackwell-results.json)
 

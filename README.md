@@ -22,6 +22,7 @@ Medians of five warm repetitions over the loopback HTTP API:
 - One official **Nemotron-3.5-Embed-1B-NVFP4** encoder searches image pixels and text; the official **Nemotron-3.5-Rerank-1B-BF16** model reranks text candidates.
 - The workstation row ran inside a 2.5 GiB PyTorch allocation cap while a separate inference job held most of the card, with BF16 reranking on CPU. The Spark row ran both models on the GPU.
 - Triton and PyTorch NVFP4 packers produced identical E2M1 bytes and FP8 block scales on every shape tested (10/10 parity cases per GPU).
+- **NVFP4 keeps the footprint small.** The official 1B encoder checkpoint is 1.2 GB on disk at NVFP4 versus 3.0 GB for the same checkpoint at BF16. With both models on the GPU, the stack peaked at 4.22 GiB allocated and 4.25 GiB reserved in the torch allocator on the Spark. Reproduce with `python examples/vram_probe.py` in a configured GPU environment.
 - Server start loads both checkpoints (~31 s on the Spark; reported per run in the raw data). Timings exclude startup. These are small personal notebooks, not a corpus benchmark.
 - Full protocol, failed-run caveats and per-run readings: [docs/validation.md](docs/validation.md) · [blackwell-results.json](docs/blackwell-results.json)
 
