@@ -64,7 +64,7 @@ Install Elephas and its `agent` and `models` extras in the prepared GPU environm
 #!/bin/sh
 set -eu
 export ELEPHAS_EMBED_DIR="/path/to/embed/74be9a95780080480b909a4ee4a1d3a70a63d09f"
-export ELEPHAS_RERANK_DIR="/path/to/reranker/3beced21c39e9b7749480654af0a73fa9b343d4d"
+export ELEPHAS_RERANK_DIR="/path/to/reranker/0f4b9b908e6ea0ae6669e9158672f899ef9fb307"
 exec /path/to/venv/bin/elephas --db "$HOME/elephas.sqlite" mcp --gpu
 ```
 
@@ -101,7 +101,7 @@ Every `recall` and `find_images` result now carries machine-readable trust cues 
 - `rerank_logit` / `cosine`: raw Nemotron scores when running with `--gpu`.
 - `cautions`: explicit risk flags such as `["superseded_revision"]`, `["reference_not_owner_decision"]`, or `["low_confidence_match"]`.
 
-In GPU mode, Elephas scores every text candidate (including single-note libraries) with `Nemotron-3.5-Rerank-1B-BF16` and prunes candidates below `ELEPHAS_RERANK_MIN_LOGIT` (default `-3.68`) and images below `ELEPHAS_IMAGE_MIN_COSINE` (default `0.20`). When no candidate clears the gate, `recall` / `find_images` returns `[]` cleanly so the agent tells the user what is missing rather than fabricating from irrelevant notes. Pass `allow_low_confidence=true` (or CLI `--allow-low-confidence`) only when you explicitly want borderline candidates.
+In GPU mode, Elephas scores every text candidate (including single-note libraries) with `Nemotron-3.5-Rerank-1B-NVFP4` (default; `Nemotron-3.5-Rerank-1B-BF16` remains supported for CPU hybrid offload) and prunes candidates below `ELEPHAS_RERANK_MIN_LOGIT` (default `-3.73` for NVFP4, `-3.68` for BF16) and images below `ELEPHAS_IMAGE_MIN_COSINE` (default `0.20`). When no candidate clears the gate, `recall` / `find_images` returns `[]` cleanly so the agent tells the user what is missing rather than fabricating from irrelevant notes. Pass `allow_low_confidence=true` (or CLI `--allow-low-confidence`) only when you explicitly want borderline candidates.
 
 `remember` rejects both explicit user opt-outs and injected system/automation wrappers (`<heartbeat>`, `<automation...>`, `<system-reminder>`, `<environment_context>`, `# AGENTS.md instructions`).
 

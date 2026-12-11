@@ -6,7 +6,7 @@ question, ZERO synthetic distractor pooling) across 4 regimes:
   1. `full_haystack`: all official chronological sessions stuffed into the prompt (~122k tokens)
   2. `naive_top3_rag`: flat top-3 single-query FTS5 turn retrieval
   3. `elephas_cpu`: Tier-0 CPU-only (0 GiB VRAM) Elephas `build_context_pack` (multi-facet BM25-RRF)
-  4. `elephas_gb10_nvfp4`: Tier-2 DGX Spark GB10 (`Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-BF16`)
+  4. `elephas_gb10_nvfp4`: Tier-2 DGX Spark GB10 (`Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-NVFP4`, BF16 fallback supported)
 
 Dual scoring protocol (eliminating pure self-judge bias):
   - Deterministic normalized exact-substring match & Token-F1

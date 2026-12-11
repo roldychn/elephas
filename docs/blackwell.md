@@ -2,7 +2,7 @@
 
 [简体中文](blackwell.zh-CN.md) · [Retrieval checks and measurements](validation.md)
 
-An agent can retrieve a previously shared photo by describing its contents, even when two attachments have the same caption. Elephas reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A separate 1B BF16 model reranks text candidates. Opening a result returns the original quote or file.
+An agent can retrieve a previously shared photo by describing its contents, even when two attachments have the same caption. Elephas reads the pixels using NVIDIA's 2048-dimensional Nemotron encoder. The same encoder indexes notes and handles image queries. A paired official 1B NVFP4+MXFP8 model (`Nemotron-3.5-Rerank-1B-NVFP4`) reranks text candidates on Blackwell (~2.62 GiB combined GPU allocation, with zero `trust_remote_code`); the BF16 checkpoint remains supported for optional CPU reranking. Opening a result returns the original quote or file.
 
 ## Choose your machine
 
@@ -28,11 +28,11 @@ python -m pip install '.[agent,models]'
 elephas doctor --check
 ```
 
-Review the two model cards before downloading. The text reranker loads Python code from the pinned NVIDIA snapshot. Set `HF_HOME` to a directory on your model volume if desired. Keep the revision directory names returned by the downloader. [NVFP4 embedding model](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [BF16 reranker](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
+Review the two official NVFP4 model cards before downloading (neither requires `trust_remote_code` in Dual-NVFP4 mode). Set `HF_HOME` to a directory on your model volume if desired. Keep the revision directory names returned by the downloader. [NVFP4 embedding model](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [NVFP4 reranker](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-NVFP4) · [Optional BF16 reranker (CPU fallback)](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
 
 ```sh
 export ELEPHAS_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
-export ELEPHAS_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d)"
+export ELEPHAS_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-NVFP4 --revision 0f4b9b908e6ea0ae6669e9158672f899ef9fb307)"
 python examples/check_blackwell.py
 ```
 
@@ -62,7 +62,7 @@ A passing probe means this process ran the encoder's packed FP4 projection and r
 ```powershell
 $hf = ".\.venv\Scripts\hf.exe"
 $env:ELEPHAS_EMBED_DIR = (& $hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f).Trim()
-$env:ELEPHAS_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d).Trim()
+$env:ELEPHAS_RERANK_DIR = (& $hf download nvidia/Nemotron-3.5-Rerank-1B-NVFP4 --revision 0f4b9b908e6ea0ae6669e9158672f899ef9fb307).Trim()
 & $py examples/check_blackwell.py
 ```
 
@@ -76,6 +76,6 @@ Run `elephas demo --gpu`, open `http://127.0.0.1:7341`, select **Images** and se
 
 ## Runtime choices
 
-- **Shared VRAM.** Both models default to GPU. Set `ELEPHAS_RERANK_DEVICE=cpu` before starting Elephas to keep the same official BF16 text reranker in system RAM while the GPU embeds text and images. In PowerShell set `$env:ELEPHAS_RERANK_DEVICE = "cpu"`. Text reranking then uses host CPU time. Image retrieval continues on GPU.
+- **Shared VRAM & CPU rerank fallback.** Dual-NVFP4 runs both models on GPU in **2.62 GiB** allocated VRAM (`2.65 GiB` reserved) on GB10. If a shared workstation card needs even less GPU memory, point `ELEPHAS_RERANK_DIR` at the optional BF16 snapshot (`nvidia/Nemotron-3.5-Rerank-1B-BF16 --revision 3beced21c39e9b7749480654af0a73fa9b343d4d`) and set `ELEPHAS_RERANK_DEVICE=cpu` (PowerShell: `$env:ELEPHAS_RERANK_DEVICE = "cpu"`) so text reranking runs in host RAM while GPU embedding continues.
 - **Packed FP4.** Linux uses the fused Triton activation packer when available. Windows defaults to CUDA tensor operations in PyTorch. Both feed the same packed NVIDIA weights to block-scaled `torch.nn.functional.scaled_mm`. To test a specific implementation, set `ELEPHAS_NVFP4_PACKER` to `torch` or `triton`. A failing kernel check reports an error and exits with status 1. `elephas doctor --json` alone lists the driver inventory and package versions.
 - **Other Blackwell systems.** Use the PyTorch and torchvision builds for your driver, OS and architecture. On Jetson use the release appropriate to your JetPack stack. Run the same two checks before reporting a working configuration. The retrieval check needs the source checkout for its second image and uses a temporary notebook. [NVIDIA PyTorch for Jetson](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform/index.html)

@@ -39,7 +39,7 @@ Want to inspect saved quotes, revision chains, and byte-identical images in a lo
 ### Pick your track
 - **Claude Code / Codex / Cursor users** → [Zero-Friction Lifecycle Hooks](https://github.com/roldychn/elephas/blob/main/docs/hooks.md) (`PreCompact` auto-checkpoint, `SessionStart[compact]` auto-audit & inline drift repair, `PostToolUse` automatic `obs://` lossless spill with error-line highlights, plus [`integrations/`](https://github.com/roldychn/elephas/tree/main/integrations/)).
 - **8k–16k local small models & 0-VRAM laptops** → Tier-0 pure SQLite FTS5 + multi-facet BM25-RRF (`0 GiB VRAM`, `~7 ms` retrieval) lifts official 109k LongMemEval-S accuracy **`4.0×`** over an 8k window (`19.0% → 76.0%`) while using **`64%` fewer tokens**.
-- **DGX Spark GB10 / RTX Blackwell users** → Tier-2 runs `Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-BF16` (`~4.2 GiB`) for `+7.0 pp` semantic gain on LoCoMo, `12/12` OOD clean abstention, and pixel-level image recall while leaving 100% of workstation VRAM for your local LLM ([Blackwell setup](https://github.com/roldychn/elephas/blob/main/docs/blackwell.md)).
+- **DGX Spark GB10 / RTX Blackwell users** → Tier-2 runs **Dual-NVFP4** (`Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-NVFP4`, **`~2.6 GiB`**, zero `trust_remote_code`) for **`+7.5 pp`** semantic gain over CPU on LoCoMo (`+15.0 pp` over naive RAG), `12/12` OOD clean abstention (`31.2 ms`), and pixel-level image recall while leaving 100% of workstation VRAM for your local LLM ([Blackwell setup](https://github.com/roldychn/elephas/blob/main/docs/blackwell.md)).
 
 ---
 
@@ -61,10 +61,10 @@ Evaluated live on `qwen38-flash-next` (`--disable-thinking`) + DGX Spark GB10. T
 | **LoCoMo ACL 2024** (`n=200`, 5 cats incl. Adversarial OOD) — `windowed_8k` | 41.0% (82/200) | Single-Hop 45% · Temporal 28% · OOD 95% | 6,993 | 539 ms | — |
 | LoCoMo — `naive_top3_rag` (flat FTS5) | 48.0% (96/200) | Single-Hop 65% · Multi-Hop 15% · OOD 88% | 455 | 236 ms | 8.2 ms |
 | **LoCoMo — `elephas_cpu` (Tier-0, 0 GiB VRAM)** | **55.5% (111/200)** | Single-Hop 73% · Multi-Hop 25% · **OOD 95%** | **1,054 (-95.1%)** | **296 ms (2.4×)** | **18.4 ms** |
-| **LoCoMo — `elephas_gb10_nvfp4` (Tier-2 DGX Spark GB10)** | **62.5% (125/200)** | **Single-Hop 80% · Temporal 70% (ties Full!) · F1 0.177** | **1,068 (-95.1%)** | **296 ms (2.4×)** | —\* |
+| **LoCoMo — `elephas_gb10_nvfp4` (Tier-2 GB10 Dual-NVFP4, 2.6 GiB)** | **63.0% (126/200)** | **Single-Hop 78% · Temporal 70% (ties Full!) · Multi-Hop 43%** | **1,056 (-95.1%)** | **294 ms (2.5×)** | 411 ms |
 | LoCoMo — `full_haystack` (22k ceiling) | 69.0% (138/200) | Single-Hop 90% · Temporal 70% · Multi-Hop 53% | 21,723 | 724 ms | — |
 
-\*On LoCoMo (identical 2-turn chunking), Tier-2 GB10 improves `+7.0 pp` over CPU (`55.5% → 62.5%`). On LongMemEval-S, coarser 3-pair chunking + strict `-3.68` OOD pruning cut tokens further (`1,561`) and boosted `temporal` (`76%`), while pruning vague `preference` cues (`3/8` vs `6/8`) — full ablation in [docs/benchmarks/README.md](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/README.md).
+\*On LoCoMo (identical 2-turn chunking), Tier-2 GB10 improves `+7.5 pp` over CPU (`55.5% → 63.0%`). On LongMemEval-S, coarser 3-pair chunking + strict `-3.68` OOD pruning cut tokens further (`1,561`) and boosted `temporal` (`76%`), while pruning vague `preference` cues (`3/8` vs `6/8`) — full ablation in [docs/benchmarks/README.md](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/README.md).
 
 ### 2. 104k 3-Cycle Real Compaction Cliff & Autonomous Observation Folding
 
@@ -76,11 +76,11 @@ Reproduce on 0 VRAM: `python examples/check_agent_amplification.py --base-url <u
 | `real_compaction_3cycle` (3 real LLM `/compact` alone) | 13/20 · 15/20 | 1/6 · 3/6 | 2/4 · 3/4 | — | 551 | 317 ms |
 | `naive_single_rag` — Tier-0 CPU FTS5 (top-4) | 16/20 | 4/6 | 2/4 | 3.86 / 1.50 | 217 | 306 ms |
 | **`compaction_plus_elephas` — Tier-0 CPU (0 GiB VRAM)** | **20/20** | **6/6** | **4/4** | 6.64 / 1.50 | 1,477 | **708 ms (9.5×)** |
-| **`compaction_plus_elephas` — Tier-2 DGX Spark GB10 (~4.2 GiB)** | **20/20** | **6/6** | **4/4** | **2.71 / 0.17** | **1,192 (87×↓)** | **1,070 ms (6.3×)** |
+| **`compaction_plus_elephas` — Tier-2 DGX Spark GB10 (v0.3.0 BF16 rerank; Dual-NVFP4 is ~2.6 GiB)** | **20/20** | **6/6** | **4/4** | **2.71 / 0.17** | **1,192 (87×↓)** | **1,070 ms (6.3×)** |
 | `full_long_context` (raw ~104k stuffed) | 20/20 | 6/6 | 4/4 | — | 104,110 | 6,740 ms |
 
 - **Autonomous Observation Folding**: local Qwen given only folded `obs://` stubs + `expand_observation` autonomously expanded the exact target handles and scored **8/8 (100%)** vs **6/8** for naive 4-cycle compaction (`-75.7%` tokens).
-- **Calibrated OOD Abstention (DGX Spark GB10)**: **12/12** text OOD & **4/4** multimodal image OOD clean abstentions (`[]`, `0` false positives vs `12/12` false positives uncalibrated; `36.8 ms` warm median).
+- **Calibrated OOD Abstention (DGX Spark GB10)**: **12/12** text OOD & **4/4** multimodal image OOD clean abstentions (`[]`, `0` false positives vs `12/12` false positives uncalibrated; `31.2 ms` warm median).
 
 ---
 

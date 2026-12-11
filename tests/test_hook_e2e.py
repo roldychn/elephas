@@ -252,7 +252,7 @@ class HookEndToEndTests(unittest.TestCase):
             capture_output=True,
             check=True,
         )
-        self.assertIn("0.5.0", ver.stdout)
+        self.assertIn("0.5.1", ver.stdout)
 
         n1 = self.book.remember(title="Cache", quote="Use Redis on port 6379.", source="s/1", pinned=True)
         n2 = self.book.remember(title="Cache", quote="Switch to Memcached on port 11211.", source="s/2", replaces=n1["id"])

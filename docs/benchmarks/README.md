@@ -1,6 +1,6 @@
-# Public Academic Benchmarks & Independent Judge Audit (v0.5.0)
+# Public Academic Benchmarks & Independent Judge Audit (v0.5.1)
 
-All raw machine outputs in this folder are produced by runnable scripts in [`examples/`](../../examples/) on real shipping hardware (`NVIDIA RTX PRO 6000 Blackwell Workstation Edition` running `qwen38-flash-next` with `--disable-thinking`, paired with `NVIDIA DGX Spark GB10` running `Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-BF16` for Tier-2 GPU rows).
+All raw machine outputs in this folder are produced by runnable scripts in [`examples/`](../../examples/) on real shipping hardware (`NVIDIA RTX PRO 6000 Blackwell Workstation Edition` running `qwen38-flash-next` with `--disable-thinking`, paired with `NVIDIA DGX Spark GB10` running Dual-NVFP4 `Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-NVFP4` (`2.62 GiB` VRAM, `-3.73` calibrated gate) on LoCoMo and `v0.5.0` BF16 reranker (`-3.68`) on LongMemEval-S).
 
 Raw JSON artifacts:
 - [`longmemeval-s-results.json`](longmemeval-s-results.json) — Official LongMemEval-S (`n=100`, ~48 real sessions/question, ~108.9k avg prompt tokens, 5 regimes)
@@ -21,7 +21,7 @@ Dataset: [`xiaowu0162/longmemeval-cleaned`](https://huggingface.co/datasets/xiao
 | **`elephas_cpu` (Tier-0, 0 GiB VRAM, 1-pair chunks, BM25-RRF)** | **76.0%** (76/100) | **88.0%** | 72.0% | 45.0% | **100.0%** | 75.0% | 85.7% | 48.0% | **2,227 (-98.0%)** | **560 ms (12.8×)** | **6.9 ms** |
 | `full_haystack` (109k full context ceiling) | **81.0%** (81/100) | 80.0% | **80.0%** | **60.0%** | **100.0%** | **87.5%** | **100.0%** | 50.0% | 108,857 | 7,173 ms | — |
 
-\*Tier-2 GB10 retrieval latency on 109k LongMemEval-S was measured while another GPU tenant (`SANA-Video 2.5`, 57.7 GiB) shared the GB10 unified memory; warm idle GB10 query latency is `36.8 ms` (`docs/validation.md`).
+\*Tier-2 GB10 retrieval latency on 109k LongMemEval-S was measured while another GPU tenant (`SANA-Video 2.5`, 57.7 GiB) shared the GB10 unified memory; warm idle GB10 query latency is `31.2 ms` (`docs/validation.md`).
 
 ### Honest mechanism analysis (why Tier-0 CPU outscored Tier-2 GB10 on LongMemEval-S)
 - **What worked remarkably well**:
@@ -30,7 +30,7 @@ Dataset: [`xiaowu0162/longmemeval-cleaned`](https://huggingface.co/datasets/xiao
 - **Where Tier-2 GB10 lost points on LongMemEval-S (reported transparently)**:
   - On LongMemEval-S, `elephas_gb10_nvfp4` matched `100%` on `single-session-user` & `single-session-assistant` and **beat CPU on `temporal-reasoning` (`76.0%` vs `72.0%`)** at `30%` fewer tokens (`1,561` vs `2,227`), **but dropped on `single-session-preference` (`3/8` vs `6/8`) and `knowledge-update` (`18/25` vs `22/25`)**.
   - Root cause: (1) to keep 9,256-chunk indexing under 12 minutes, `gb10-extract` used coarser `--gb10-group-pairs 3` chunks (truncating long 3-pair blocks at 3,000 chars vs 1-pair chunks in `elephas_cpu`), and (2) Elephas's strict OOD calibration gate (`min_rerank_logit=-3.68`) intentionally prunes indirect/vague preference cues that lack literal overlap with open-ended recommendation prompts ("any suggestions for my commute?").
-  - Conversely, on **LoCoMo** below—where CPU and GB10 used **identical 2-turn chunking**—Tier-2 GB10 beat Tier-0 CPU by **`+7.0 pp`** (`62.5%` vs `55.5%`) across every factual category.
+  - Conversely, on **LoCoMo** below—where CPU and GB10 Dual-NVFP4 used **identical 2-turn chunking**—Tier-2 GB10 Dual-NVFP4 beat Tier-0 CPU by **`+7.5 pp`** (`63.0%` vs `55.5%`) and naive RAG by **`+15.0 pp`** (`48.0% → 63.0%`).
 
 ---
 
@@ -43,12 +43,12 @@ Dataset: [`snap-research/locomo`](https://github.com/snap-research/locomo) (`loc
 | `windowed_8k` (8k small-model ceiling) | **41.0%** (82/200) | 45.0% | 27.5% | 12.5% | 25.0% | **95.0%** | 0.0929 | 6,993 | 539 ms |
 | `naive_top3_rag` (flat FTS5 top-3) | **48.0%** (96/200) | 65.0% | 55.0% | 15.0% | 17.5% | 87.5% | 0.1349 | **455** | **236 ms** |
 | **`elephas_cpu` (Tier-0, 0 GiB VRAM)** | **55.5%** (111/200) | 72.5% | 55.0% | 25.0% | 30.0% | **95.0%** | 0.1393 | **1,054 (-95.1%)** | **296 ms (2.4×)** |
-| **`elephas_gb10_nvfp4` (Tier-2 DGX Spark GB10)** | **62.5%** (125/200) | **80.0%** | **70.0%** | **35.0%** | **37.5%** | 90.0% | **0.1770** | **1,068 (-95.1%)** | **296 ms (2.4×)** |
+| **`elephas_gb10_nvfp4` (Tier-2 GB10 Dual-NVFP4, 2.6 GiB)** | **63.0%** (126/200) | **77.5%** | **70.0%** | **42.5%** | **35.0%** | 90.0% | **0.1731** | **1,056 (-95.1%)** | **294 ms (2.5×)** |
 | `full_haystack` (22k full context ceiling) | **69.0%** (138/200) | 90.0% | 70.0% | 52.5% | 40.0% | 92.5% | 0.1863 | 21,723 | 724 ms |
 
 ### Key takeaways & honest boundaries on LoCoMo
-- **Clean monotonic tier progression**: `windowed_8k` (`41.0%`) → `naive_top3_rag` (`48.0%`) → **`elephas_cpu` (`55.5%`, `+7.5 pp` over RAG)** → **`elephas_gb10_nvfp4` (`62.5%`, `+14.5 pp` over RAG, `+7.0 pp` over CPU, `95%` of full-context Token-F1 at `20.3×` fewer tokens!)**.
-- **Where full 22k context still leads**: on casual conversational `multi-hop` questions (`52.5%` vs `35.0%`) that depend on pronoun chains spread across 5+ social turns ("How many tournaments has Nate joined?"), single-pass retrieval still misses unlinked implicit mentions when the entire 22k dialogue already fits easily in a frontier window. Elephas's strongest advantage appears when context exceeds small-model windows (`8k`), triggers lossy `/compact` cycles, or grows past `100k+` tokens.
+- **Clean monotonic tier progression**: `windowed_8k` (`41.0%`) → `naive_top3_rag` (`48.0%`) → **`elephas_cpu` (`55.5%`, `+7.5 pp` over RAG)** → **`elephas_gb10_nvfp4` Dual-NVFP4 (`63.0%`, `+15.0 pp` over RAG, `+7.5 pp` over CPU, `2.3×` faster retrieval than BF16 reranking at `2.62 GiB` combined VRAM and `20.6×` fewer tokens!)**.
+- **Where full 22k context still leads**: on casual conversational `multi-hop` questions (`52.5%` vs `42.5%`) that depend on pronoun chains spread across 5+ social turns ("How many tournaments has Nate joined?"), single-pass retrieval still misses unlinked implicit mentions when the entire 22k dialogue already fits easily in a frontier window. Elephas's strongest advantage appears when context exceeds small-model windows (`8k`), triggers lossy `/compact` cycles, or grows past `100k+` tokens.
 
 ---
 

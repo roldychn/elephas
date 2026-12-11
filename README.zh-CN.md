@@ -38,7 +38,7 @@ elephas hook doctor
 ### 按场景选最短路径
 - **Claude Code / Codex / Cursor 用户** → [零摩擦生命周期 Hooks](docs/hooks.zh-CN.md)（`PreCompact` 自动存快照、`SessionStart[compact]` 自动审计并内联修复漂移、`PostToolUse` 大日志自动无损外置为 `obs://` 并提炼报错前瞻，另附 [`integrations/`](integrations/) 全套模板）。
 - **8k–16k 本地小模型 & 0 显存电脑** → Tier-0 纯 SQLite FTS5 + 多子面 BM25-RRF（`0 GiB 显存`、检索 `~7 ms`），在官方 109k `LongMemEval-S` 上比 8k 滑动窗口准确率提升 **`4.0×`**（`19.0% → 76.0%`），Token 反而再省 **`64%`**。
-- **DGX Spark GB10 / RTX Blackwell 用户** → Tier-2 运行 `Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-BF16`（`~4.2 GiB`），在 `LoCoMo` 上比纯 CPU 再涨 `+7.0 个百分点`，支持 `12/12` OOD 干净拒答与像素级搜图，且把工作站 100% 显存留给本地 LLM（[Blackwell 部署](docs/blackwell.zh-CN.md)）。
+- **DGX Spark GB10 / RTX Blackwell 用户** → Tier-2 运行**双 NVFP4**（`Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-NVFP4`，实测仅 **`~2.6 GiB`** 显存、免 `trust_remote_code`），在 `LoCoMo` 上比纯 CPU 再涨 **`+7.5 个百分点`**（比普通 RAG 高 **`+15.0 个百分点`**），支持 `12/12` OOD 干净拒答（`31.2 ms`）与像素级搜图，且把工作站 100% 显存留给本地 LLM（[Blackwell 部署](docs/blackwell.zh-CN.md)）。
 
 ---
 
@@ -60,10 +60,10 @@ elephas hook doctor
 | **LoCoMo ACL 2024**（`n=200`，含对抗拒答 5 类）— `windowed_8k` | 41.0% (82/200) | 单跳 45% · 时序 28% · 对抗拒答 95% | 6,993 | 539 ms | — |
 | LoCoMo — `naive_top3_rag`（平铺 FTS5） | 48.0% (96/200) | 单跳 65% · 多跳 15% · 对抗拒答 88% | 455 | 236 ms | 8.2 ms |
 | **LoCoMo — `elephas_cpu`（Tier-0 纯 CPU 0 显存）** | **55.5% (111/200)** | 单跳 73% · 多跳 25% · **对抗拒答 95%** | **1,054 (-95.1%)** | **296 ms (快 2.4×)** | **18.4 ms** |
-| **LoCoMo — `elephas_gb10_nvfp4`（Tier-2 DGX Spark GB10）** | **62.5% (125/200)** | **单跳 80% · 时序 70%（追平全量！）· F1 0.177** | **1,068 (-95.1%)** | **296 ms (快 2.4×)** | —\* |
+| **LoCoMo — `elephas_gb10_nvfp4`（Tier-2 GB10 双 NVFP4 · 2.6 GiB）** | **63.0% (126/200)** | **单跳 78% · 时序 70%（追平全量！）· 多跳 43%** | **1,056 (-95.1%)** | **294 ms (快 2.5×)** | 411 ms |
 | LoCoMo — `full_haystack`（22k 全量上限） | 69.0% (138/200) | 单跳 90% · 时序 70% · 多跳 53% | 21,723 | 724 ms | — |
 
-\*LoCoMo（CPU 与 GB10 采用完全一致的 2 轮分块）上，Tier-2 GB10 比纯 CPU 净增 `+7.0 个百分点`（`55.5% → 62.5%`）；LongMemEval-S 上 GB10 采用较粗的 3 轮分块与严格 `-3.68` OOD 裁剪，进一步压低 Token（`1,561`）并提升时序推理（`76%`），但裁掉了部分模糊偏好线索（`3/8` vs `6/8`），详细归因见 [docs/benchmarks/README.md](docs/benchmarks/README.md)。
+\*LoCoMo（CPU 与 GB10 采用完全一致的 2 轮分块）上，Tier-2 GB10 比纯 CPU 净增 `+7.5 个百分点`（`55.5% → 63.0%`）；LongMemEval-S 上 GB10 采用较粗的 3 轮分块与严格 `-3.68` OOD 裁剪，进一步压低 Token（`1,561`）并提升时序推理（`76%`），但裁掉了部分模糊偏好线索（`3/8` vs `6/8`），详细归因见 [docs/benchmarks/README.md](docs/benchmarks/README.md)。
 
 ### 2. 104k 三轮连续真实压缩断崖 & 自主观测折叠
 
@@ -75,11 +75,11 @@ elephas hook doctor
 | `real_compaction_3cycle`（仅 3 轮真实 `/compact`） | 13/20 · 15/20 | 1/6 · 3/6 | 2/4 · 3/4 | — | 551 | 317 ms |
 | `naive_single_rag` — Tier-0 纯 CPU FTS5（top-4） | 16/20 | 4/6 | 2/4 | 3.86 / 1.50 | 217 | 306 ms |
 | **`compaction_plus_elephas` — Tier-0 纯 CPU（0 显存）** | **20/20** | **6/6** | **4/4** | 6.64 / 1.50 | 1,477 | **708 ms (快 9.5×)** |
-| **`compaction_plus_elephas` — Tier-2 DGX Spark GB10（~4.2 GiB）** | **20/20** | **6/6** | **4/4** | **2.71 / 0.17** | **1,192 (缩 87×)** | **1,070 ms (快 6.3×)** |
+| **`compaction_plus_elephas` — Tier-2 DGX Spark GB10（v0.3.0 BF16 重排；现双 NVFP4 仅 ~2.6 GiB）** | **20/20** | **6/6** | **4/4** | **2.71 / 0.17** | **1,192 (缩 87×)** | **1,070 ms (快 6.3×)** |
 | `full_long_context`（全量 ~104k 硬塞） | 20/20 | 6/6 | 4/4 | — | 104,110 | 6,740 ms |
 
 - **本地 Qwen 自主观测折叠**：仅提供 `obs://` 存根 + `expand_observation` 工具，模型自主选准目标句柄并拿下 **8/8 (100%)**（朴素 4 轮压缩仅 **6/8**，Prompt Token 下降 **75.7%**）。
-- **DGX Spark GB10 校准拒答**：域外文本 **12/12**、图文 **4/4** 干净拒答 `[]`（0 误报 vs 未校准 12/12 误报，预热查询中位 `36.8 ms`）。
+- **DGX Spark GB10 校准拒答**：域外文本 **12/12**、图文 **4/4** 干净拒答 `[]`（0 误报 vs 未校准 12/12 误报，双 NVFP4（`2.62 GiB`）预热查询中位 `31.2 ms`）。
 
 ---
 

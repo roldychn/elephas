@@ -70,7 +70,7 @@ uv run --locked --extra agent python examples/agent_memory.py
 #!/bin/sh
 set -eu
 export ELEPHAS_EMBED_DIR="/path/to/embed/74be9a95780080480b909a4ee4a1d3a70a63d09f"
-export ELEPHAS_RERANK_DIR="/path/to/reranker/3beced21c39e9b7749480654af0a73fa9b343d4d"
+export ELEPHAS_RERANK_DIR="/path/to/reranker/0f4b9b908e6ea0ae6669e9158672f899ef9fb307"
 exec /path/to/venv/bin/elephas --db "$HOME/elephas.sqlite" mcp --gpu
 ```
 
@@ -107,7 +107,7 @@ elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印�
 - `rerank_logit` / `cosine`：GPU 模式下的 Nemotron 原始打分。
 - `cautions`：显式风险提示列表，如 `["superseded_revision"]`、`["reference_not_owner_decision"]`、`["low_confidence_match"]`。
 
-在 GPU 模式下，Elephas 会对全部文本候选（包括单条笔记库）运行 `Nemotron-3.5-Rerank-1B-BF16` 交叉编码重排，默认过滤低于 `ELEPHAS_RERANK_MIN_LOGIT`（`-3.68`）的文本和低于 `ELEPHAS_IMAGE_MIN_COSINE`（`0.20`）的图像。若无候选过门限，工具返回空列表 `[]` 实现干净拒答；只有在明确想放宽排查时才传 `allow_low_confidence=true`（CLI 为 `--allow-low-confidence`）。
+在 GPU 模式下，Elephas 默认对全部文本候选（包括单条笔记库）运行 `Nemotron-3.5-Rerank-1B-NVFP4` 交叉编码重排（同时向下兼容 BF16 版用于 CPU 混合卸载），默认过滤低于 `ELEPHAS_RERANK_MIN_LOGIT`（NVFP4 默认 `-3.73`，BF16 默认 `-3.68`）的文本和低于 `ELEPHAS_IMAGE_MIN_COSINE`（`0.20`）的图像。若无候选过门限，工具返回空列表 `[]` 实现干净拒答；只有在明确想放宽排查时才传 `allow_low_confidence=true`（CLI 为 `--allow-low-confidence`）。
 
 `remember` 现同时拦截用户“别记/不要存”口令与 `<heartbeat>`、`<automation...>`、`<system-reminder>`、`<environment_context>` 等系统自动化包装文本。
 

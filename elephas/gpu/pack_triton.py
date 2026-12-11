@@ -1,4 +1,4 @@
-"""Fused activation packing for Linux CUDA runtimes with Triton."""
+"""Fused NVFP4 and MXFP8 activation packing for Linux CUDA runtimes with Triton."""
 
 import torch
 import triton
@@ -41,6 +41,34 @@ def _pack_activation(
     tl.store(scales + index, exp_scale, mask=block_col < K // 16)
 
 
+@triton.jit
+def _pack_mxfp8_activation(
+    x, out_fp8, scales_u8, rows, K: tl.constexpr, BLOCK: tl.constexpr
+):
+    row = tl.program_id(0)
+    col = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
+    val = tl.load(x + row * K + col, mask=(row < rows) & (col < K), other=0.0).to(
+        tl.float32
+    )
+    groups = val.reshape((BLOCK // 32, 32))
+    maxima = tl.max(tl.abs(groups), 1)
+    ratio = tl.maximum(maxima * (1.0 / 448.0), 1.17549435e-38).to(tl.float32)
+    bits = ratio.to(tl.int32, bitcast=True)
+    exp_biased = ((bits + 0x007FFFFF) >> 23) & 0xFF
+    exp_biased = tl.where(
+        maxima > 0.0, tl.minimum(tl.maximum(exp_biased, 1), 254), 127
+    )
+    inv_exp = (254 - exp_biased).to(tl.int32)
+    inv_scale = (inv_exp << 23).to(tl.float32, bitcast=True)
+    scaled = tl.where(maxima[:, None] > 0.0, groups * inv_scale[:, None], 0.0)
+    fp8 = tl.clamp(scaled, -448.0, 448.0).to(tl.float8e4nv).reshape((BLOCK,))
+    tl.store(out_fp8 + row * K + col, fp8, mask=col < K)
+    block_col = tl.program_id(1) * (BLOCK // 32) + tl.arange(0, BLOCK // 32)
+    index = ((row // 128) * (K // 128) + block_col // 4) * 512
+    index += (row % 32) * 16 + (row % 128 // 32) * 4 + block_col % 4
+    tl.store(scales_u8 + index, exp_biased.to(tl.uint8), mask=block_col < K // 32)
+
+
 def pack_activation(x, input_quant_scale):
     rows, width = x.shape
     padded = triton.cdiv(rows, 16) * 16
@@ -63,3 +91,25 @@ def pack_activation(x, input_quant_scale):
         num_warps=4,
     )
     return packed.view(torch.float4_e2m1fn_x2), scales
+
+
+def pack_mxfp8_activation(x):
+    rows, width = x.shape
+    padded = triton.cdiv(rows, 16) * 16
+    out_fp8 = torch.empty((padded, width), device=x.device, dtype=torch.float8_e4m3fn)
+    scales_u8 = torch.empty(
+        (triton.cdiv(padded, 128) * 128 * (width // 32),),
+        device=x.device,
+        dtype=torch.uint8,
+    )
+    block = 512
+    _pack_mxfp8_activation[(padded, triton.cdiv(width, block))](
+        x.contiguous(),
+        out_fp8,
+        scales_u8,
+        rows,
+        width,
+        block,
+        num_warps=4,
+    )
+    return out_fp8, scales_u8

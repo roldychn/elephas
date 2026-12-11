@@ -43,7 +43,7 @@
   <rect x="1" y="1" width="1178" height="498" rx="14" fill="url(#bg)" stroke="#1e293b" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="26" y="36" class="font title">Elephas v0.5: Anti-Compaction Rescue + Official LongMemEval-S &amp; LoCoMo Benchmarks</text>
+  <text x="26" y="36" class="font title">Elephas v0.5.1: Anti-Compaction Rescue + Official LongMemEval-S &amp; LoCoMo Benchmarks</text>
   <text x="26" y="56" class="font subtitle">Live RTX PRO 6000 (qwen38-flash-next) + DGX Spark GB10 (Nemotron NVFP4) · Blind cross-family judge audit: 119/120 agree (99.2%, κ=0.98)</text>
 
   <!-- ==================== PANEL A (LEFT: 104k Compaction Cliff) ==================== -->
@@ -88,7 +88,7 @@
   <rect x="232" y="314" width="220" height="22" rx="4" fill="url(#accentCyan)"/>
   <text x="462" y="329" class="mono valCyan">20/20 (100%)</text>
 
-  <text x="42" y="369" class="font labelBold">Elephas GB10 NVFP4</text>
+  <text x="42" y="369" class="font labelBold">Elephas GB10 Dual-NVFP4</text>
   <text x="42" y="384" class="font meta">1,192 tok (87×↓) · 0.17 OOD</text>
   <rect x="232" y="357" width="220" height="22" rx="4" fill="#1e293b"/>
   <rect x="232" y="357" width="220" height="22" rx="4" fill="url(#accentGreen)"/>
@@ -148,11 +148,11 @@
   <rect x="812" y="337" width="117" height="18" rx="4" fill="url(#accentCyan)"/>
   <text x="1032" y="350" class="mono valCyan">55.5% (111/200)</text>
 
-  <text x="620" y="379" class="font labelBold">Elephas GB10 NVFP4</text>
-  <text x="620" y="392" class="font meta">1,068 tok (-95%) · +14.5pp RAG</text>
+  <text x="620" y="379" class="font labelBold">Elephas GB10 Dual-NVFP4</text>
+  <text x="620" y="392" class="font meta">1,056 (-95%) · 2.6 GiB · +15pp</text>
   <rect x="812" y="368" width="210" height="18" rx="4" fill="#1e293b"/>
-  <rect x="812" y="368" width="131" height="18" rx="4" fill="url(#accentGreen)"/>
-  <text x="1032" y="381" class="mono valGreen">62.5% (125/200)</text>
+  <rect x="812" y="368" width="132" height="18" rx="4" fill="url(#accentGreen)"/>
+  <text x="1032" y="381" class="mono valGreen">63.0% (126/200)</text>
 
   <text x="620" y="410" class="font label">Full 22k Context (Ceiling)</text>
   <text x="620" y="423" class="font meta">21,723 tok · 724 ms</text>

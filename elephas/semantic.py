@@ -8,9 +8,12 @@ from pathlib import Path
 from .store import annotate, base_cautions
 
 MODEL_KEY = "nvfp4:74be9a95780080480b909a4ee4a1d3a70a63d09f:elephas-v1"
-DEFAULT_MIN_RERANK_LOGIT = -3.68
-DEFAULT_MEDIUM_RERANK_LOGIT = -3.60
-DEFAULT_HIGH_RERANK_LOGIT = -3.50
+DEFAULT_MIN_RERANK_LOGIT = -3.73
+DEFAULT_MEDIUM_RERANK_LOGIT = -3.65
+DEFAULT_HIGH_RERANK_LOGIT = -3.55
+DEFAULT_BF16_MIN_RERANK_LOGIT = -3.68
+DEFAULT_BF16_MEDIUM_RERANK_LOGIT = -3.60
+DEFAULT_BF16_HIGH_RERANK_LOGIT = -3.50
 DEFAULT_MIN_IMAGE_COSINE = 0.20
 DEFAULT_HIGH_IMAGE_COSINE = 0.30
 
@@ -99,21 +102,39 @@ class Semantic:
         import numpy as np
         import torch
 
-        from .gpu.nemotron_reranker import MODEL_ID as RERANK_MODEL
-        from .gpu.nemotron_reranker import REVISION as RERANK_REVISION
+        from .gpu.nemotron_reranker import BF16_REVISION as RERANK_BF16_REVISION
+        from .gpu.nemotron_reranker import NVFP4_REVISION as RERANK_NVFP4_REVISION
+        from .gpu.nemotron_reranker import SUPPORTED_REVISIONS as RERANK_REVISIONS
         from .gpu.nemotron_reranker import NemotronReranker
         from .gpu.nvfp4_embed import MODEL_ID, REVISION, Encoder
         from .gpu.nvfp4_ops import packer_name
 
         self.np = np
+        embed_path = Path(os.environ.get("ELEPHAS_EMBED_DIR", "")).expanduser()
+        if not embed_path.is_dir() or embed_path.name != REVISION:
+            raise ValueError(
+                f"Set ELEPHAS_EMBED_DIR to the official snapshot directory ending in {REVISION}"
+            )
+        rerank_path = Path(os.environ.get("ELEPHAS_RERANK_DIR", "")).expanduser()
+        if not rerank_path.is_dir() or rerank_path.name not in RERANK_REVISIONS:
+            raise ValueError(
+                "Set ELEPHAS_RERANK_DIR to the official NVFP4 snapshot directory ending in "
+                f"{RERANK_NVFP4_REVISION} (recommended) or BF16 {RERANK_BF16_REVISION}"
+            )
+        self.encoder = Encoder(embed_path)
+        self.reranker = NemotronReranker(rerank_path)
+        is_nvfp4 = self.reranker._quantized
         self.min_rerank_logit = _env_float(
-            "ELEPHAS_RERANK_MIN_LOGIT", DEFAULT_MIN_RERANK_LOGIT
+            "ELEPHAS_RERANK_MIN_LOGIT",
+            DEFAULT_MIN_RERANK_LOGIT if is_nvfp4 else DEFAULT_BF16_MIN_RERANK_LOGIT,
         )
         self.medium_rerank_logit = _env_float(
-            "ELEPHAS_RERANK_MEDIUM_LOGIT", DEFAULT_MEDIUM_RERANK_LOGIT
+            "ELEPHAS_RERANK_MEDIUM_LOGIT",
+            DEFAULT_MEDIUM_RERANK_LOGIT if is_nvfp4 else DEFAULT_BF16_MEDIUM_RERANK_LOGIT,
         )
         self.high_rerank_logit = _env_float(
-            "ELEPHAS_RERANK_HIGH_LOGIT", DEFAULT_HIGH_RERANK_LOGIT
+            "ELEPHAS_RERANK_HIGH_LOGIT",
+            DEFAULT_HIGH_RERANK_LOGIT if is_nvfp4 else DEFAULT_BF16_HIGH_RERANK_LOGIT,
         )
         self.min_image_cosine = _env_float(
             "ELEPHAS_IMAGE_MIN_COSINE", DEFAULT_MIN_IMAGE_COSINE
@@ -121,24 +142,12 @@ class Semantic:
         self.high_image_cosine = _env_float(
             "ELEPHAS_IMAGE_HIGH_COSINE", DEFAULT_HIGH_IMAGE_COSINE
         )
-        paths = []
-        for name, revision in (
-            ("ELEPHAS_EMBED_DIR", REVISION),
-            ("ELEPHAS_RERANK_DIR", RERANK_REVISION),
-        ):
-            path = Path(os.environ.get(name, "")).expanduser()
-            if not path.is_dir() or path.name != revision:
-                raise ValueError(
-                    f"Set {name} to the official snapshot directory ending in {revision}"
-                )
-            paths.append(path)
-        self.encoder = Encoder(paths[0])
-        self.reranker = NemotronReranker(paths[1])
         self.runtime = {
             "device": torch.cuda.get_device_name(self.encoder.device),
             "encoder": MODEL_ID,
             "activation_packer": packer_name(),
-            "reranker": RERANK_MODEL,
+            "reranker": self.reranker.model_id,
+            "rerank_precision": self.reranker.precision,
             "rerank_device": self.reranker.device,
             "min_rerank_logit": self.min_rerank_logit,
             "min_image_cosine": self.min_image_cosine,

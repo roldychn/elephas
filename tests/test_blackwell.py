@@ -82,3 +82,33 @@ class PackerTest(unittest.TestCase):
                     rtol=0,
                     atol=0,
                 )
+
+    def test_mxfp8_codes_and_scales(self):
+        import torch
+
+        from elephas.gpu.nvfp4_ops import pack_mxfp8_torch, swizzle_u8
+        from elephas.gpu.pack_triton import pack_mxfp8_activation
+
+        gen = torch.Generator(device="cuda").manual_seed(91)
+        for rows, width in [(1, 128), (17, 256), (129, 1024)]:
+            x = torch.randn(rows, width, device="cuda", generator=gen).to(
+                torch.bfloat16
+            )
+            x[:, :32] = 0
+            ref, ref_scales = pack_mxfp8_activation(x)
+            out, out_scales = pack_mxfp8_torch(x)
+            torch.testing.assert_close(
+                out.view(torch.uint8)[:rows],
+                ref.view(torch.uint8)[:rows],
+                rtol=0,
+                atol=0,
+            )
+            valid = swizzle_u8(
+                torch.ones(rows, width // 32, device="cuda", dtype=torch.uint8)
+            ).bool()
+            torch.testing.assert_close(
+                out_scales[valid],
+                ref_scales[valid],
+                rtol=0,
+                atol=0,
+            )

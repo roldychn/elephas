@@ -7,9 +7,10 @@
     "device": "NVIDIA GB10",
     "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
     "activation_packer": "triton",
-    "reranker": "nvidia/Nemotron-3.5-Rerank-1B-BF16",
+    "reranker": "nvidia/Nemotron-3.5-Rerank-1B-NVFP4",
+    "rerank_precision": "NVFP4+MXFP8",
     "rerank_device": "cuda:0",
-    "min_rerank_logit": -3.68,
+    "min_rerank_logit": -3.73,
     "min_image_cosine": 0.2
   },
   "summary": {
@@ -155,14 +156,14 @@
       }
     },
     "elephas_gb10_nvfp4": {
-      "overall_acc": 0.625,
-      "correct": 125,
+      "overall_acc": 0.63,
+      "correct": 126,
       "total": 200,
-      "qa_exact_match": 0.2562,
-      "qa_mean_token_f1": 0.177,
-      "avg_prompt_tokens": 1067.8,
-      "median_llm_ms": 296.0,
-      "median_retrieval_ms": 931.47,
+      "qa_exact_match": 0.275,
+      "qa_mean_token_f1": 0.1731,
+      "avg_prompt_tokens": 1055.9,
+      "median_llm_ms": 293.9,
+      "median_retrieval_ms": 411.41,
       "by_category": {
         "adversarial-ood": {
           "correct": 36,
@@ -172,31 +173,31 @@
           "retr_abstentions": 0
         },
         "multi-hop": {
-          "correct": 14,
+          "correct": 17,
           "total": 40,
-          "acc": 0.35,
-          "mean_f1": 0.1867,
+          "acc": 0.425,
+          "mean_f1": 0.1942,
           "retr_abstentions": 0
         },
         "open-domain": {
-          "correct": 15,
+          "correct": 14,
           "total": 40,
-          "acc": 0.375,
-          "mean_f1": 0.098,
+          "acc": 0.35,
+          "mean_f1": 0.0966,
           "retr_abstentions": 0
         },
         "single-hop": {
-          "correct": 32,
+          "correct": 31,
           "total": 40,
-          "acc": 0.8,
-          "mean_f1": 0.2308,
+          "acc": 0.775,
+          "mean_f1": 0.2113,
           "retr_abstentions": 0
         },
         "temporal": {
           "correct": 28,
           "total": 40,
           "acc": 0.7,
-          "mean_f1": 0.1926,
+          "mean_f1": 0.1903,
           "retr_abstentions": 0
         }
       }
