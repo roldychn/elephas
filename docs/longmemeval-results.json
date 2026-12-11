@@ -1,0 +1,132 @@
+{
+  "benchmark": "LongMemEval (xiaowu0162/longmemeval-cleaned, longmemeval_oracle.json + 20-session pooled real distractors)",
+  "model": "qwen38-flash-next",
+  "seed": 42,
+  "questions": 60,
+  "sessions_per_question": 20,
+  "summary": {
+    "full_haystack": {
+      "accuracy": 0.5833,
+      "correct": 35,
+      "total": 60,
+      "avg_prompt_tokens": 35690.3,
+      "median_llm_ms": 2460.0,
+      "avg_llm_ms": 2511.3,
+      "median_retrieval_ms": 0.0,
+      "by_type": {
+        "knowledge-update": {
+          "correct": 13,
+          "total": 15,
+          "acc": 0.8667
+        },
+        "multi-session": {
+          "correct": 4,
+          "total": 10,
+          "acc": 0.4
+        },
+        "single-session-assistant": {
+          "correct": 3,
+          "total": 5,
+          "acc": 0.6
+        },
+        "single-session-preference": {
+          "correct": 2,
+          "total": 5,
+          "acc": 0.4
+        },
+        "single-session-user": {
+          "correct": 6,
+          "total": 10,
+          "acc": 0.6
+        },
+        "temporal-reasoning": {
+          "correct": 7,
+          "total": 15,
+          "acc": 0.4667
+        }
+      }
+    },
+    "naive_top3_rag": {
+      "accuracy": 0.6,
+      "correct": 36,
+      "total": 60,
+      "avg_prompt_tokens": 1083.2,
+      "median_llm_ms": 348.2,
+      "avg_llm_ms": 429.9,
+      "median_retrieval_ms": 1.52,
+      "by_type": {
+        "knowledge-update": {
+          "correct": 12,
+          "total": 15,
+          "acc": 0.8
+        },
+        "multi-session": {
+          "correct": 1,
+          "total": 10,
+          "acc": 0.1
+        },
+        "single-session-assistant": {
+          "correct": 4,
+          "total": 5,
+          "acc": 0.8
+        },
+        "single-session-preference": {
+          "correct": 2,
+          "total": 5,
+          "acc": 0.4
+        },
+        "single-session-user": {
+          "correct": 8,
+          "total": 10,
+          "acc": 0.8
+        },
+        "temporal-reasoning": {
+          "correct": 9,
+          "total": 15,
+          "acc": 0.6
+        }
+      }
+    },
+    "elephas_cpu": {
+      "accuracy": 0.7833,
+      "correct": 47,
+      "total": 60,
+      "avg_prompt_tokens": 2215.7,
+      "median_llm_ms": 512.5,
+      "avg_llm_ms": 544.8,
+      "median_retrieval_ms": 3.62,
+      "by_type": {
+        "knowledge-update": {
+          "correct": 13,
+          "total": 15,
+          "acc": 0.8667
+        },
+        "multi-session": {
+          "correct": 5,
+          "total": 10,
+          "acc": 0.5
+        },
+        "single-session-assistant": {
+          "correct": 4,
+          "total": 5,
+          "acc": 0.8
+        },
+        "single-session-preference": {
+          "correct": 3,
+          "total": 5,
+          "acc": 0.6
+        },
+        "single-session-user": {
+          "correct": 9,
+          "total": 10,
+          "acc": 0.9
+        },
+        "temporal-reasoning": {
+          "correct": 13,
+          "total": 15,
+          "acc": 0.8667
+        }
+      }
+    }
+  }
+}

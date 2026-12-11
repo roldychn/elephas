@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 from .store import Notebook, iso
@@ -126,6 +127,15 @@ def main(argv=None):
         "forget-chain",
         help="erase an entire revision chain and its unreferenced assets",
     ).add_argument("id")
+    hook = sub.add_parser(
+        "hook",
+        help="run Claude Code / agent lifecycle hooks (pre-compact, post-compact, post-tool)",
+    )
+    hook.add_argument("event", choices=["pre-compact", "post-compact", "post-tool"])
+    hook.add_argument("--topic", help="explicit checkpoint/resume topic name")
+    hook.add_argument("--budget", type=int, default=1400, help="token budget for post-compact brief")
+    hook.add_argument("--threshold", type=int, default=4000, help="char threshold for post-tool obs:// spill")
+    hook.add_argument("--scope", choices=["all", "owner"], default="all")
     sub.add_parser(
         "mcp", help="run agent tools over stdio (install the agent extra)"
     ).add_argument("--gpu", action="store_true")
@@ -284,7 +294,52 @@ def run(a):
         print(f"Indexed {engine.sync(book)} memories")
     elif a.cmd == "forget-chain":
         book.forget(a.id)
+    elif a.cmd == "hook":
+        from .hooks import run_hook_cli
+
+        stdin_text = "" if sys.stdin.isatty() else sys.stdin.read()
+        out = run_hook_cli(
+            book,
+            a.event,
+            stdin_text,
+            topic=a.topic,
+            budget=a.budget,
+            threshold=a.threshold,
+            scope=a.scope,
+        )
+        if out:
+            print(out)
     elif a.cmd == "mcp":
         from .agent import start
 
         start(book, engine)
+
+
+def main_mcp(argv=None):
+    """Direct stdio MCP entry point for `uvx elephas-mcp`."""
+    raw = list(sys.argv[1:] if argv is None else argv)
+    known = {
+        "doctor", "demo", "serve", "remember", "revise", "from-turn",
+        "recall", "pack", "checkpoint", "resume", "history", "original",
+        "index", "forget-chain", "hook", "mcp",
+    }
+    if raw and raw[0] in known:
+        return main(raw)
+    root_args = []
+    mcp_args = []
+    i = 0
+    while i < len(raw):
+        if raw[i] == "--db" and i + 1 < len(raw):
+            root_args.extend([raw[i], raw[i + 1]])
+            i += 2
+        elif raw[i].startswith("--db="):
+            root_args.append(raw[i])
+            i += 1
+        else:
+            mcp_args.append(raw[i])
+            i += 1
+    return main([*root_args, "mcp", *mcp_args])
+
+
+if __name__ == "__main__":
+    main()

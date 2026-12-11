@@ -1,8 +1,9 @@
+<!-- mcp-name: io.github.roldychn/elephas -->
 # Elephas
 
 *In Asimov's* Foundation*, an Elephas is the device that stores recordings and replays them untouched — memory a civilization can carry. Elephas hands that device to your agent.*
 
-[简体中文](README.zh-CN.md) · [Agent integration](docs/agents.md) · [Blackwell setup](docs/blackwell.md) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · [Hooks (Claude Code / Codex)](docs/hooks.md) · [Agent integration](docs/agents.md) · [Blackwell setup](docs/blackwell.md) · [Validation](docs/validation.md)
 
 Elephas is a **calibrated, anti-compaction local multimodal memory plane (RAG over MCP)** built for the full compute spectrum — from **0-VRAM CPU laptops and constrained small models** to **100k–1M-context agents** (Claude Code, Codex, Antigravity, local Qwen/vLLM, Hermes).
 
@@ -16,9 +17,16 @@ Agent workflows today are squeezed between three flawed defaults:
 
 **Elephas treats prose compaction and verbatim external memory as complements**: let the host compact conversational narrative freely, while pinning immutable truths (verbatim quotes, revision chains, standing `pinned` rules, rejected dead-ends, and byte-identical originals) in a calibrated memory plane. Right after compaction, one `resume()` call audits the summary against source memory, catches regressions and silent drops, and packs only the verified delta inside a strict `token_budget`.
 
-Download the [Elephas v0.4.0 release](https://github.com/roldychn/elephas/releases/tag/v0.4.0) for packages, benchmarks and examples.
+![Elephas Anti-Compaction & Public LongMemEval Results](docs/compaction-cliff.svg)
 
-### New in v0.4.0 (0-VRAM CPU + Blackwell GPU)
+Download the [Elephas releases](https://github.com/roldychn/elephas/releases) (or run `uvx elephas-mcp` once published on PyPI) for packages, hooks, benchmarks, and examples.
+
+### New in v0.4.1 (Zero-Friction Hooks, `uvx elephas-mcp`, & LongMemEval CPU RRF)
+- **Zero-friction Claude Code & Codex Hooks (`elephas hook {pre-compact,post-compact,post-tool}`)**: drop in [`integrations/claude-code/settings.json`](integrations/claude-code/settings.json) to automatically snapshot checkpoints before `/compact`, re-inject audited post-compaction briefs via `SessionStart[compact]`, and spill oversized tool outputs to lossless `obs://` handles on `PostToolUse` ([60-second setup](docs/hooks.md)).
+- **CPU-only BM25 Reciprocal Rank Fusion (`context_pack`)**: preserves lexical BM25 rank across multi-facet CPU retrieval rather than falling back to recency, lifting Elephas Tier-0 (`0 VRAM`) from **61.7% → 78.3%** on public **LongMemEval** (`+20.0 pp` over full 20-session context stuffing at **16.1× fewer tokens**).
+- **One-command MCP entry point & Official MCP Registry manifest (`server.json`)**: `elephas-mcp` runs stdio MCP directly (`uvx elephas-mcp`) with PyPI Trusted Publishing OIDC and validated `io.github.roldychn/elephas` registry metadata.
+
+### Core v0.4.0 primitives (0-VRAM CPU + Blackwell GPU)
 - **Explicit `revert` edges & multi-branch lineage (`revert_memory`)**: roll back experimental decisions (`A -> B -> revert(B) -> C`) without deleting history, restoring `A` as `reverted_active` and catching regressions to reverted branches in `audit_summary()`.
 - **Zero-LLM write-time symbolic conflict detection**: flags port/IP/database/framework divergence and polarity flips at write time via `contested_with` edges.
 - **Lossless Observation Masking (`spill_observation` / `expand_observation` / `fold_observations`)**: folds bulky tool outputs into 1–3 line `obs://` stubs while keeping `pinned` hard constraints compaction-proof (live local Qwen autonomously chose the exact handles and scored **8/8** vs **6/8** for naive 4-cycle compaction, cutting prompt tokens by **75.7%**).
@@ -47,7 +55,23 @@ Reproduce on **any laptop (0 VRAM)** with `python examples/check_agent_amplifica
 - **Upgrading to DGX Spark GB10 (`~4.2 GiB`)** cuts in-domain retrieved notes by **60%** (`6.64 → 2.71`), cuts OOD retrieval bleed **9×** vs CPU (`1.50 → 0.17`) and **24×** vs unfiltered GPU RAG (`4.00 → 0.17`), adds cross-lingual semantic audit + pixel-level image recall, and leaves 100% of workstation VRAM for the local LLM.
 - **Honest note on `full_long_context` and `naive_single_rag`**: on a 96 GB flagship model, 104k raw context also scored `20/20` (at 87× more tokens and 6.3×–9.5× slower cold start), and unfiltered GPU top-4 RAG scored `20/20` on this 24-note corpus while dumping 4 irrelevant notes on every OOD turn.
 
-### 2. Calibrated OOD abstention & trailing-noise pruning on DGX Spark GB10 (v0.3.0)
+### 2. Public Academic Benchmark: LongMemEval (`n=60`, 20-session haystacks, 0-VRAM CPU)
+
+Reproduce on **any CPU machine (0 GiB VRAM)** against any OpenAI-compatible endpoint:
+`python examples/check_longmemeval.py --base-url http://127.0.0.1:18080/v1 --model <model> --limit 60 --sessions-per-question 20 --seed 42`
+
+60 stratified questions across all 6 categories of official [`xiaowu0162/longmemeval-cleaned`](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (`longmemeval_oracle.json` + deterministically pooled real distractor sessions to 20 sessions per question, averaging **35,690 prompt tokens**; evaluated live on `qwen38-flash-next`, `--disable-thinking`, raw JSON in [`docs/longmemeval-results.json`](docs/longmemeval-results.json)):
+
+| LongMemEval Regime (`n=60`, 20 real sessions/Q) | Overall | Temporal (15) | Multi-Sess (10) | Knowledge Upd (15) | Single User (10) | Pref (5) | Avg Tokens | Median LLM | Retrieval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `full_haystack` (all 20 sessions stuffed in prompt) | 35/60 (**58.3%**) | 7/15 (46.7%) | 4/10 (40.0%) | **13/15 (86.7%)** | 6/10 (60.0%) | 2/5 (40.0%) | 35,690 | 2,460 ms | — |
+| `naive_top3_rag` (flat top-3 lexical turns) | 36/60 (**60.0%**) | 9/15 (60.0%) | 1/10 (10.0%) | 12/15 (80.0%) | 8/10 (80.0%) | 2/5 (40.0%) | **1,083** | **348 ms** | 1.5 ms |
+| **`elephas_cpu` (Tier-0 0-VRAM `context_pack` + RRF)** | **47/60 (78.3%)** | **13/15 (86.7%)** | **5/10 (50.0%)** | **13/15 (86.7%)** | **9/10 (90.0%)** | **3/5 (60.0%)** | **2,216 (-93.8%)** | **512 ms (4.8× faster)** | **3.6 ms** |
+
+- **Why full 35k-token stuffing loses by 20 percentage points (`58.3% → 78.3%`)**: even on a 262k-context model, real multi-session conversational noise causes attention dilution on temporal ordering (`46.7% → 86.7%`, **+40 pp**) and cross-session synthesis. Elephas's multi-facet BM25-RRF `context_pack` extracts only the relevant chronologically ordered evidence in **3.6 ms on CPU**, cutting tokens **16.1×** and cutting LLM latency **4.8×**.
+- **Why flat top-3 RAG collapses on multi-session synthesis (`1/10` vs `5/10`)**: single-query top-3 retrieval misses secondary facets spread across sessions; multi-facet packing raises `multi-session` **5×** without adding a single byte of VRAM.
+
+### 3. Calibrated OOD abstention & trailing-noise pruning on DGX Spark GB10
 
 Reproduce with `python examples/check_abstention.py`:
 
@@ -60,7 +84,7 @@ Reproduce with `python examples/check_abstention.py`:
 | Multimodal image recall Top-1 / OOD abstention (EN + ZH) | 4/4 / 0/4 | **4/4 / 4/4** |
 | Median query latency (GB10, warm) | — | **36.8 ms** |
 
-### 3. Three compute tiers — from CPU laptops to DGX Spark
+### 4. Three compute tiers — from CPU laptops to DGX Spark
 
 | Deployment tier | Hardware requirement | What works |
 | --- | --- | --- |
@@ -84,16 +108,17 @@ Elephas exposes one standard stdio MCP server usable by **Claude Code**, **Codex
 For native Windows Arm64, prepare the [OpenSSL build dependency](docs/blackwell.md#rtx-spark-on-windows-11-arm64) first.
 
 ```sh
-uv tool install --python 3.12 ".[agent]"
+# From PyPI (or replace `elephas-mcp` with `.[agent]` from a local checkout)
+uv tool install elephas-mcp
 
-# Codex
-codex mcp add elephas -- elephas mcp
+# Codex (or zero-install: `codex mcp add elephas -- uvx elephas-mcp`)
+codex mcp add elephas -- elephas-mcp
 
-# Claude Code
-claude mcp add elephas -- elephas mcp
+# Claude Code (or zero-install: `claude mcp add elephas -- uvx elephas-mcp`)
+claude mcp add elephas -- elephas-mcp
 ```
 
-For Antigravity, Cursor, JSON MCP hosts, remote SSH DGX Spark setup, and Claude Code `PreCompact` / `SessionStart` recipes, see [docs/agents.md](docs/agents.md).
+Want automatic `PreCompact`, `SessionStart[compact]`, and `PostToolUse` (`obs://` spill) hooks in Claude Code? Drop in [`integrations/claude-code/settings.json`](integrations/claude-code/settings.json) — see [Zero-Friction Hooks Guide](docs/hooks.md). For Antigravity, Cursor, JSON MCP hosts, and remote SSH DGX Spark setup, see [docs/agents.md](docs/agents.md).
 
 Run `uv run --locked --extra agent python examples/agent_memory.py` to exercise two real MCP sessions against one temporary SQLite database.
 

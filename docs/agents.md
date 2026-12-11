@@ -124,7 +124,9 @@ Elephas v0.3.0 adds three tools built specifically to eliminate **context-compac
 
 ### Claude Code (`PreCompact` / `SessionStart` pattern)
 
-Register Elephas with `claude mcp add elephas -- elephas mcp` (or pass `["--db", "/path/to/project.sqlite", "mcp", "--gpu"]`). Add to `CLAUDE.md`:
+For automatic `PreCompact`, `SessionStart[compact]`, and `PostToolUse` (`obs://` spill) hooks without manual reminders, see [Zero-Friction Anti-Compaction Hooks](hooks.md) and drop in `integrations/claude-code/settings.json`.
+
+Register Elephas with `claude mcp add elephas -- uvx elephas-mcp` (or `elephas mcp` from a local install) (or pass `["--db", "/path/to/project.sqlite", "mcp", "--gpu"]`). Add to `CLAUDE.md`:
 
 > Before `/compact` or ending a long phase, call `checkpoint` with the active goal, next step, and rejected approaches, and store any new standing rules with `remember(..., pinned=true)`. Right after compaction or in a fresh session, call `resume(task=..., topic=..., summary=<compacted summary>)` and apply any `COMPACTION DRIFT REPAIRS` before editing.
 

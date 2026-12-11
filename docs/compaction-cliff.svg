@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 480" width="1160" height="480" role="img" aria-label="Elephas Anti-Compaction and Public LongMemEval Benchmark Results">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="accentGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="accentCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="accentAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="accentRed" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#f87171"/>
+    </linearGradient>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { fill: #f8fafc; font-size: 19px; font-weight: 700; }
+      .subtitle { fill: #94a3b8; font-size: 12px; }
+      .panelTitle { fill: #f1f5f9; font-size: 14px; font-weight: 700; }
+      .panelSub { fill: #94a3b8; font-size: 11px; }
+      .secLabel { fill: #94a3b8; font-size: 10.5px; font-weight: 600; letter-spacing: 0.5px; }
+      .label { fill: #cbd5e1; font-size: 12px; font-weight: 500; }
+      .labelBold { fill: #f8fafc; font-size: 12px; font-weight: 700; }
+      .meta { fill: #94a3b8; font-size: 10.5px; }
+      .val { fill: #f1f5f9; font-size: 11.5px; font-weight: 700; }
+      .valGreen { fill: #6ee7b7; font-size: 11.5px; font-weight: 700; }
+      .valRed { fill: #fca5a5; font-size: 11.5px; font-weight: 700; }
+      .pillText { fill: #cbd5e1; font-size: 11px; font-weight: 500; }
+      .pillAccent { fill: #34d399; font-size: 11px; font-weight: 700; }
+      .cardTitle { fill: #94a3b8; font-size: 10.5px; font-weight: 600; }
+      .cardPrev { fill: #94a3b8; font-size: 11px; }
+      .cardWin { fill: #6ee7b7; font-size: 12px; font-weight: 700; }
+    </style>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="1" y="1" width="1158" height="478" rx="14" fill="url(#bg)" stroke="#1e293b" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="26" y="36" class="font title">Elephas: Rescuing the Compaction Cliff &amp; Outperforming Full-Context Stuffing</text>
+  <text x="26" y="56" class="font subtitle">Measured live on RTX PRO 6000 (qwen38-flash-next, thinking off) · Tier-0: 0 GiB VRAM SQLite CPU · Tier-2: DGX Spark GB10 NVFP4</text>
+
+  <!-- ==================== PANEL A (LEFT: x=24..568, w=544) ==================== -->
+  <rect x="24" y="74" width="544" height="382" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="42" y="100" class="font panelTitle">A. 104k Real 3-Cycle Compaction Cliff (20 bilingual tasks)</text>
+  <text x="42" y="117" class="font panelSub">24 engineering decisions, 4 revision chains, 3 consecutive real LLM compactions</text>
+
+  <!-- Bar area Panel A: label x=42..220 (178px), bar x=228..448 (220px = 100%), value x=458..556 -->
+  <line x1="228" y1="134" x2="228" y2="392" stroke="#334155" stroke-width="1"/>
+  <line x1="338" y1="134" x2="338" y2="392" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+  <line x1="448" y1="134" x2="448" y2="392" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+  <text x="228" y="407" text-anchor="middle" class="mono meta">0%</text>
+  <text x="338" y="407" text-anchor="middle" class="mono meta">50%</text>
+  <text x="448" y="407" text-anchor="middle" class="mono meta">100%</text>
+
+  <!-- Row 1: 16k Window (8/20 = 40% -> w=88) -->
+  <text x="42" y="154" class="font label">16k Sliding Window</text>
+  <text x="42" y="169" class="font meta">15.9k tok · 1,195 ms</text>
+  <rect x="228" y="142" width="220" height="22" rx="4" fill="#1e293b"/>
+  <rect x="228" y="142" width="88" height="22" rx="4" fill="#475569"/>
+  <text x="458" y="157" class="mono val">8/20 (40%)</text>
+
+  <!-- Row 2: 3-Cycle Compaction Only (13/20 = 65% -> w=143) -->
+  <text x="42" y="197" class="font label">3-Cycle /compact Only</text>
+  <text x="42" y="212" class="font meta">551 tok · silent drops</text>
+  <rect x="228" y="185" width="220" height="22" rx="4" fill="#1e293b"/>
+  <rect x="228" y="185" width="143" height="22" rx="4" fill="url(#accentRed)"/>
+  <text x="458" y="200" class="mono valRed">13/20 (65%)</text>
+
+  <!-- Row 3: Naive Single-Query CPU RAG (16/20 = 80% -> w=176) -->
+  <text x="42" y="240" class="font label">Naive Top-4 CPU RAG</text>
+  <text x="42" y="255" class="font meta">217 tok · 2/4 audit</text>
+  <rect x="228" y="228" width="220" height="22" rx="4" fill="#1e293b"/>
+  <rect x="228" y="228" width="176" height="22" rx="4" fill="url(#accentAmber)"/>
+  <text x="458" y="243" class="mono val">16/20 (80%)</text>
+
+  <!-- Row 4: Full 104k Context (20/20 = 100% -> w=220) -->
+  <text x="42" y="283" class="font label">Full 104k Context</text>
+  <text x="42" y="298" class="font meta">104.1k tok · 6,740 ms</text>
+  <rect x="228" y="271" width="220" height="22" rx="4" fill="#1e293b"/>
+  <rect x="228" y="271" width="220" height="22" rx="4" fill="#64748b"/>
+  <text x="458" y="286" class="mono val">20/20 (100%)</text>
+
+  <!-- Row 5: Elephas Tier-0 CPU (20/20 = 100% -> w=220) -->
+  <text x="42" y="326" class="font labelBold">Elephas CPU (0 VRAM)</text>
+  <text x="42" y="341" class="font meta">1,477 tok · 708 ms (9.5×)</text>
+  <rect x="228" y="314" width="220" height="22" rx="4" fill="#1e293b"/>
+  <rect x="228" y="314" width="220" height="22" rx="4" fill="url(#accentCyan)"/>
+  <text x="458" y="329" class="mono valGreen">20/20 (100%)</text>
+
+  <!-- Row 6: Elephas Tier-2 GB10 NVFP4 (20/20 = 100% -> w=220) -->
+  <text x="42" y="369" class="font labelBold">Elephas GB10 NVFP4</text>
+  <text x="42" y="384" class="font meta">1,192 tok (87×↓) · 0.17 OOD</text>
+  <rect x="228" y="357" width="220" height="22" rx="4" fill="#1e293b"/>
+  <rect x="228" y="357" width="220" height="22" rx="4" fill="url(#accentGreen)"/>
+  <text x="458" y="372" class="mono valGreen">20/20 (100%)</text>
+
+  <!-- Callout footer Panel A -->
+  <rect x="40" y="418" width="512" height="26" rx="6" fill="#1e293b"/>
+  <text x="52" y="435" class="font pillText">v0.4 Autonomous Qwen Folding: <tspan class="pillAccent">8/8 (100%)</tspan> vs 6/8 naive compact · <tspan class="pillAccent">-75.7% tokens</tspan></text>
+
+  <!-- ==================== PANEL B (RIGHT: x=592..1136, w=544) ==================== -->
+  <rect x="592" y="74" width="544" height="382" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="610" y="100" class="font panelTitle">B. Public LongMemEval Benchmark (n=60, 20 sessions/Q)</text>
+  <text x="610" y="117" class="font panelSub">xiaowu0162/longmemeval-cleaned · real pooled distractors (35.7k avg haystack)</text>
+
+  <!-- Bar area Panel B: label x=610..792 (182px), bar x=798..1008 (210px = 100%), value x=1018..1128 -->
+  <text x="610" y="141" class="font secLabel">OVERALL ACCURACY (60 STRATIFIED QUESTIONS, SEED 42)</text>
+  <line x1="798" y1="150" x2="798" y2="262" stroke="#334155" stroke-width="1"/>
+  <line x1="903" y1="150" x2="903" y2="262" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+  <line x1="1008" y1="150" x2="1008" y2="262" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+
+  <!-- B Row 1: Full 20-Session Haystack (58.3% -> 0.5833*210 = 122.5) -->
+  <text x="610" y="168" class="font label">Full 20-Sess Haystack</text>
+  <text x="610" y="182" class="font meta">35,690 tok · 2,460 ms</text>
+  <rect x="798" y="156" width="210" height="22" rx="4" fill="#1e293b"/>
+  <rect x="798" y="156" width="122" height="22" rx="4" fill="#64748b"/>
+  <text x="1018" y="171" class="mono val">58.3% (35/60)</text>
+
+  <!-- B Row 2: Naive Top-3 FTS5 RAG (60.0% -> 0.60*210 = 126) -->
+  <text x="610" y="206" class="font label">Naive Top-3 FTS5 RAG</text>
+  <text x="610" y="220" class="font meta">1,083 tok · 348 ms</text>
+  <rect x="798" y="194" width="210" height="22" rx="4" fill="#1e293b"/>
+  <rect x="798" y="194" width="126" height="22" rx="4" fill="url(#accentAmber)"/>
+  <text x="1018" y="209" class="mono val">60.0% (36/60)</text>
+
+  <!-- B Row 3: Elephas CPU 0-VRAM (78.3% -> 0.7833*210 = 164.5) -->
+  <text x="610" y="244" class="font labelBold">Elephas CPU (0 VRAM)</text>
+  <text x="610" y="258" class="font meta">2,216 tok (-93.8%) · 512 ms</text>
+  <rect x="798" y="232" width="210" height="22" rx="4" fill="#1e293b"/>
+  <rect x="798" y="232" width="165" height="22" rx="4" fill="url(#accentGreen)"/>
+  <text x="1018" y="247" class="mono valGreen">78.3% (47/60)</text>
+
+  <!-- Category Breakdown Sub-cards -->
+  <text x="610" y="286" class="font secLabel">CATEGORY BREAKDOWN (FULL HAYSTACK → NAIVE RAG → ELEPHAS CPU)</text>
+
+  <!-- 3 KPI cards row 1 (w=164 each, gap=10: 610, 784, 958 -> right edge 1122) -->
+  <rect x="610" y="296" width="164" height="52" rx="7" fill="#162033" stroke="#1e293b"/>
+  <text x="621" y="314" class="font cardTitle">Temporal Reasoning (15)</text>
+  <text x="621" y="335" class="mono cardPrev">47% → 60% → <tspan class="cardWin">86.7%</tspan></text>
+
+  <rect x="784" y="296" width="164" height="52" rx="7" fill="#162033" stroke="#1e293b"/>
+  <text x="795" y="314" class="font cardTitle">Multi-Session Synth (10)</text>
+  <text x="795" y="335" class="mono cardPrev">40% → 10% → <tspan class="cardWin">50.0%</tspan></text>
+
+  <rect x="958" y="296" width="164" height="52" rx="7" fill="#162033" stroke="#1e293b"/>
+  <text x="969" y="314" class="font cardTitle">Single-Session User (10)</text>
+  <text x="969" y="335" class="mono cardPrev">60% → 80% → <tspan class="cardWin">90.0%</tspan></text>
+
+  <!-- 3 KPI cards row 2 -->
+  <rect x="610" y="356" width="164" height="52" rx="7" fill="#162033" stroke="#1e293b"/>
+  <text x="621" y="374" class="font cardTitle">Knowledge Update (15)</text>
+  <text x="621" y="395" class="mono cardPrev">87% → 80% → <tspan class="cardWin">86.7%</tspan></text>
+
+  <rect x="784" y="356" width="164" height="52" rx="7" fill="#162033" stroke="#1e293b"/>
+  <text x="795" y="374" class="font cardTitle">User Preference (5)</text>
+  <text x="795" y="395" class="mono cardPrev">40% → 40% → <tspan class="cardWin">60.0%</tspan></text>
+
+  <rect x="958" y="356" width="164" height="52" rx="7" fill="#162033" stroke="#1e293b"/>
+  <text x="969" y="374" class="font cardTitle">CPU Speed &amp; Cost</text>
+  <text x="969" y="395" class="mono cardWin">3.6 ms · 4.8× faster</text>
+
+  <!-- Callout footer Panel B -->
+  <rect x="610" y="418" width="512" height="26" rx="6" fill="#1e293b"/>
+  <text x="622" y="435" class="font pillText">Reproduce (0 VRAM): <tspan class="mono pillAccent" font-size="10.2">python examples/check_longmemeval.py --limit 60 --seed 42</tspan></text>
+</svg>

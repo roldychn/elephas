@@ -21,7 +21,7 @@ def check(directory, release_json=None):
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']
     version = project['version']
     require(project['name'] == 'elephas-mcp', 'Unexpected project name')
-    require(project['scripts'] == {'elephas': 'elephas.cli:main'}, 'Unexpected CLI entry point')
+    require(project['scripts'] == {'elephas': 'elephas.cli:main', 'elephas-mcp': 'elephas.cli:main_mcp'}, 'Unexpected CLI entry point')
     files = [f'elephas-{version}.zip', f'elephas_mcp-{version}.tar.gz',
              f'elephas_mcp-{version}-py3-none-any.whl']
     actual = {p.name for p in directory.iterdir() if p.is_file() and not p.name.startswith('.')}
@@ -45,7 +45,7 @@ def check(directory, release_json=None):
                 'Wheel metadata name/version mismatch')
         entry = configparser.ConfigParser()
         entry.read_string(wheel.read(prefix + 'entry_points.txt').decode())
-        require(dict(entry['console_scripts']) == {'elephas': 'elephas.cli:main'},
+        require(dict(entry['console_scripts']) == {'elephas': 'elephas.cli:main', 'elephas-mcp': 'elephas.cli:main_mcp'},
                 'Wheel CLI entry point mismatch')
         for required in ('elephas/cli.py', 'elephas/agent.py', 'elephas/web/index.html'):
             require(required in names, f'Wheel missing {required}')
@@ -78,6 +78,12 @@ def check(directory, release_json=None):
                      [m.name for m in archive.getmembers() if m.isfile()], f'elephas_mcp-{version}/')
 
     notes = (ROOT / f'docs/releases/v{version}.md').read_text()
+    server_meta = json.loads((ROOT / 'server.json').read_text())
+    require(server_meta['version'] == version, 'server.json version mismatch')
+    require(server_meta['name'] == 'io.github.roldychn/elephas', 'Unexpected MCP server name')
+    require(server_meta['packages'][0]['version'] == version, 'server.json package version mismatch')
+    require('mcp-name: io.github.roldychn/elephas' in (ROOT / 'README.md').read_text(),
+            'README.md missing PyPI MCP ownership marker')
     require('fieldnote' not in notes.lower(), 'New release notes contain a legacy identifier')
     for token in (f'v{version}', f'elephas-{version}.zip', 'elephas-mcp', 'elephas mcp'):
         require(token in notes, f'Release notes missing {token}')

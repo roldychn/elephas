@@ -1,0 +1,310 @@
+"""Zero-friction lifecycle hooks for Claude Code, Codex, and local agent harnesses.
+
+Implements three standard stdin-JSON -> stdout hooks backed by an Elephas SQLite notebook:
+  - pre-compact  (Claude Code `PreCompact`): snapshots a verifiable checkpoint and emits
+                 active pinned constraints so the compactor preserves hard rules.
+  - post-compact (Claude Code `SessionStart` with matcher `compact`): audits any recent
+                 compaction summary against verified memory and injects a budgeted
+                 `hookSpecificOutput.additionalContext` brief.
+  - post-tool    (Claude Code `PostToolUse`): spills bulky tool outputs verbatim into
+                 Elephas as lossless `obs://<id>` handles and returns a compact pointer.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+from .context_pack import build_resume_pack
+
+ELEPHAS_TOOL_PREFIXES = ("mcp__elephas__", "elephas_")
+COMPACT_MARKERS = ("summary", "compacted", "conversation summary", "previous conversation")
+
+
+def parse_hook_stdin(raw: str) -> dict:
+    text = (raw or "").strip()
+    if not text:
+        return {}
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _infer_topic(payload: dict, explicit_topic: str | None = None) -> str:
+    if explicit_topic and explicit_topic.strip():
+        return explicit_topic.strip()
+    cwd = str(payload.get("cwd") or "").strip()
+    if cwd:
+        name = Path(cwd).name.strip()
+        if name:
+            return name
+    sid = str(payload.get("session_id") or "").strip()
+    return f"session-{sid[:8]}" if sid else "session"
+
+
+def _flatten_content(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        parts = []
+        for item in value:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                txt = item.get("text") or item.get("content") or item.get("stdout") or ""
+                if isinstance(txt, str) and txt.strip():
+                    parts.append(txt)
+                elif txt:
+                    parts.append(_flatten_content(txt))
+        return "\n".join(p for p in parts if p)
+    if isinstance(value, dict):
+        for key in ("stdout", "output", "content", "text", "result"):
+            val = value.get(key)
+            if isinstance(val, str) and val.strip():
+                stderr = value.get("stderr")
+                if key == "stdout" and isinstance(stderr, str) and stderr.strip():
+                    return f"{val}\n[stderr]\n{stderr}"
+                return val
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
+
+
+def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 80) -> dict:
+    """Best-effort, read-only tail scan of a JSONL session transcript."""
+    hints = {"last_user": "", "last_summary": ""}
+    if not transcript_path:
+        return hints
+    p = Path(transcript_path)
+    if not p.is_file():
+        return hints
+    try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max_lines:]
+    except OSError:
+        return hints
+
+    for line in reversed(lines):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+
+        rec_type = str(rec.get("type") or "").lower()
+        msg = rec.get("message") if isinstance(rec.get("message"), dict) else rec
+        role = str(msg.get("role") or rec.get("role") or "").lower()
+        text = _flatten_content(msg.get("content") if "content" in msg else rec.get("summary") or rec.get("text")).strip()
+        if not text:
+            continue
+
+        if not hints["last_summary"] and (
+            rec_type in {"summary", "compact_summary", "compaction"}
+            or rec.get("isCompactSummary")
+            or any(m in text[:160].lower() for m in COMPACT_MARKERS)
+        ):
+            hints["last_summary"] = text[:4000]
+
+        if not hints["last_user"] and role == "user" and not text.startswith("<"):
+            hints["last_user"] = re.sub(r"\s+", " ", text)[:400]
+
+        if hints["last_user"] and hints["last_summary"]:
+            break
+    return hints
+
+
+def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict:
+    """Snapshot active state before compaction and return pinned rules to preserve."""
+    resolved_topic = _infer_topic(payload, topic)
+    session_id = str(payload.get("session_id") or "local")
+    trigger = str(payload.get("trigger") or "auto")
+    custom_instructions = str(payload.get("custom_instructions") or "").strip()
+    hints = _tail_transcript_hints(payload.get("transcript_path"))
+
+    prior = book.latest_checkpoint(topic=resolved_topic)
+    goal = (
+        custom_instructions
+        or hints["last_user"]
+        or (prior["goal"] if prior else f"Preserve active engineering state for {resolved_topic}")
+    )
+    next_step = (
+        prior["next_step"]
+        if prior and prior.get("next_step")
+        else "Run Elephas post-compact resume brief and verify pinned constraints before continuing."
+    )
+    checkpoint = book.save_checkpoint(
+        topic=resolved_topic,
+        goal=goal[:500],
+        next_step=next_step[:500],
+        rejected=list(prior.get("rejected") or []) if prior else [],
+        open_questions=list(prior.get("open_questions") or []) if prior else [],
+        source=f"hook:pre-compact:{trigger}:{session_id}",
+    )
+
+    pinned = book.pinned_current(scope="all", limit=20)
+    lines = [
+        f"[Elephas PreCompact Snapshot saved: checkpoint={checkpoint['id']} topic={resolved_topic}]",
+        "Preserve these verbatim standing constraints and active state across compaction:",
+    ]
+    if pinned:
+        for item in pinned:
+            lines.append(f"- [PINNED {item['id']}] {item['title']}: {item['quote']}")
+    else:
+        lines.append("- (No pinned constraints recorded yet; use Elephas `remember(..., pinned=true)` for hard rules.)")
+    if checkpoint.get("rejected"):
+        lines.append("- Rejected dead-ends (do NOT retry): " + "; ".join(checkpoint["rejected"]))
+
+    stdout_text = "\n".join(lines)
+    return {
+        "checkpoint": checkpoint,
+        "pinned_count": len(pinned),
+        "stdout": stdout_text,
+    }
+
+
+def handle_post_compact(
+    book,
+    payload: dict,
+    *,
+    topic: str | None = None,
+    budget: int = 1400,
+    scope: str = "all",
+) -> dict:
+    """Re-inject verified Elephas working state after compaction via Claude Code JSON."""
+    resolved_topic = _infer_topic(payload, topic)
+    hints = _tail_transcript_hints(payload.get("transcript_path"))
+    summary = str(payload.get("summary") or hints["last_summary"] or "").strip() or None
+
+    prior = book.latest_checkpoint(topic=resolved_topic) or book.latest_checkpoint()
+    task_query = (
+        str(payload.get("task") or "").strip()
+        or hints["last_user"]
+        or (prior["goal"] if prior else resolved_topic)
+    )
+
+    pack = build_resume_pack(
+        book,
+        task_query,
+        topic=resolved_topic,
+        summary=summary,
+        scope=scope,
+        token_budget=budget,
+        include_pinned=True,
+        allow_low_confidence=True,
+    )
+
+    ctx_pack = pack.get("context_pack") or {}
+    summary_audit = pack.get("summary_audit") or {}
+    has_signal = bool(
+        pack.get("checkpoint")
+        or ctx_pack.get("evidence")
+        or ctx_pack.get("pinned_constraints")
+        or summary_audit.get("drift_detected")
+    )
+    if not has_signal:
+        return {"pack": pack, "output": {}, "stdout": ""}
+
+    brief = pack["resume_brief"].strip()
+    output = {
+        "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": (
+                "Elephas verified post-compaction memory brief "
+                "(authoritative over lossy compaction prose):\n\n" + brief
+            ),
+        }
+    }
+    return {
+        "pack": pack,
+        "output": output,
+        "stdout": json.dumps(output, ensure_ascii=False),
+    }
+
+
+def handle_post_tool(
+    book,
+    payload: dict,
+    *,
+    threshold: int = 4000,
+) -> dict:
+    """Spill oversized tool outputs verbatim into Elephas as lossless obs://<id> handles."""
+    tool_name = str(payload.get("tool_name") or "tool").strip() or "tool"
+    if tool_name.startswith(ELEPHAS_TOOL_PREFIXES):
+        return {"spilled": False, "output": {}, "stdout": ""}
+
+    raw_response = payload.get("tool_response")
+    if raw_response is None:
+        raw_response = payload.get("tool_output")
+    text = _flatten_content(raw_response).strip()
+    if len(text) < threshold:
+        return {"spilled": False, "output": {}, "stdout": ""}
+
+    session_id = str(payload.get("session_id") or "")
+    tool_input = payload.get("tool_input")
+    metadata = {}
+    if isinstance(tool_input, dict):
+        for key in ("command", "file_path", "path", "pattern", "url"):
+            if key in tool_input and isinstance(tool_input[key], str):
+                metadata[key] = tool_input[key][:240]
+
+    spilled = book.spill_observation(
+        text,
+        tool_name=tool_name,
+        session_id=session_id,
+        threshold_chars=threshold,
+        metadata=metadata or None,
+    )
+    if not spilled.get("spilled"):
+        return {"spilled": False, "output": {}, "stdout": ""}
+
+    obs_id = spilled["handle"]
+    line_count = text.count("\n") + 1
+    msg = (
+        f"[Elephas Observation Archived] `{tool_name}` returned {spilled['original_chars']} chars "
+        f"({line_count} lines), stored losslessly as `{obs_id}`.\n"
+        f"After compaction or truncation, call `expand_observation(\"{obs_id}\", query=\"...\")` "
+        f"to recover exact verbatim lines without re-running the tool."
+    )
+    output = {
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": msg,
+        }
+    }
+    return {
+        "spilled": True,
+        "obs_id": obs_id,
+        "record": spilled,
+        "output": output,
+        "stdout": json.dumps(output, ensure_ascii=False),
+    }
+
+
+def run_hook_cli(
+    book,
+    event: str,
+    stdin_text: str,
+    *,
+    topic: str | None = None,
+    budget: int = 1400,
+    threshold: int = 4000,
+    scope: str = "all",
+) -> str:
+    payload = parse_hook_stdin(stdin_text)
+    if not payload.get("cwd"):
+        payload["cwd"] = os.getcwd()
+    if event == "pre-compact":
+        return handle_pre_compact(book, payload, topic=topic)["stdout"]
+    if event == "post-compact":
+        return handle_post_compact(book, payload, topic=topic, budget=budget, scope=scope)["stdout"]
+    if event == "post-tool":
+        return handle_post_tool(book, payload, threshold=threshold)["stdout"]
+    raise ValueError(f"Unsupported hook event: {event}")

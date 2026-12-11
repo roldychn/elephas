@@ -1,0 +1,17 @@
+# Drop into ~/.codex/config.toml (or run `codex mcp add elephas -- uvx elephas-mcp`)
+
+[mcp_servers.elephas]
+command = "uvx"
+args = ["elephas-mcp"]
+startup_timeout_sec = 30
+tool_timeout_sec = 60
+
+# Optional: point to a project-scoped notebook instead of ~/.local/share/elephas/notebook.sqlite
+# args = ["elephas-mcp", "--db", "/path/to/project/.elephas/notebook.sqlite"]
+
+# Optional: remote Blackwell GPU (DGX Spark / RTX Spark) over SSH
+# [mcp_servers.elephas]
+# command = "ssh"
+# args = ["-T", "-o", "BatchMode=yes", "my-spark", ".local/bin/elephas-agent"]
+# startup_timeout_sec = 120
+# tool_timeout_sec = 180

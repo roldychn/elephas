@@ -67,10 +67,12 @@ def split_facets(query, max_facets=6):
 def _score_key(item):
     logit = item.get("rerank_logit")
     cos = item.get("cosine")
+    rrf = item.get("_lexical_rrf", 0.0)
     return (
         1 if logit is not None else 0,
         logit if logit is not None else -999.0,
         cos if cos is not None else 0.0,
+        rrf,
         item.get("at", 0.0),
     )
 
@@ -210,18 +212,26 @@ def build_context_pack(
             for f in facets
         )
 
-    for facet, hits in iter_results:
-        for item in hits:
+    rrf_scores = {}
+    for facet_idx, (facet, hits) in enumerate(iter_results):
+        facet_weight = 1.5 if facet_idx == 0 else 1.0
+        for rank_idx, item in enumerate(hits):
             uid = item["id"]
             matched_facets.setdefault(uid, []).append(facet)
+            rrf_scores[uid] = rrf_scores.get(uid, 0.0) + facet_weight / (10.0 + rank_idx)
             prev = merged.get(uid)
             if prev is None or _score_key(item) > _score_key(prev):
                 merged[uid] = dict(item)
+
+    for uid, item in merged.items():
+        if item.get("rerank_logit") is None and item.get("cosine") is None:
+            item["_lexical_rrf"] = rrf_scores.get(uid, 0.0)
 
     ranked = sorted(merged.values(), key=_score_key, reverse=True)
 
     def attach_diff(item):
         entry = dict(item)
+        entry.pop("_lexical_rrf", None)
         entry["matched_facets"] = matched_facets.get(item["id"], [])
         if include_revision_diffs and (item.get("parent") or item.get("reverted_child")):
             chain = book.history(item["id"])

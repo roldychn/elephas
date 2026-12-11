@@ -2,7 +2,7 @@
 
 *阿西莫夫《基地》里的记忆仪（Elephas）存下录音，重放时分毫不差——一个文明能带走的记忆。Elephas 把这台装置交给你的 Agent。*
 
-[English](README.md) · [接入 Agent](docs/agents.zh-CN.md) · [Blackwell 部署](docs/blackwell.zh-CN.md) · [验收记录](docs/validation.md)
+[English](README.md) · [零摩擦 Hooks](docs/hooks.zh-CN.md) · [接入 Agent](docs/agents.zh-CN.md) · [Blackwell 部署](docs/blackwell.zh-CN.md) · [验收记录](docs/validation.md)
 
 Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图文记忆面（RAG over MCP）**，面向完整算力光谱放大 Agent 能力——从 **0 显存纯 CPU 笔记本与小模型**，到 **100k–1M 上下文的前沿与本地 Agent**（Claude Code、Codex、Antigravity、本地 Qwen/vLLM、Hermes）。
 
@@ -16,9 +16,16 @@ Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图�
 
 **Elephas 把“散文压缩”和“原文外部记忆”做成互补**：宿主可以放心压缩对话叙事，把不可失真的事实（用户原话、追加修订链、常驻 `pinned` 红线、已否定死胡同、字节级原图）留在可校准记忆面里；压缩完成后调用一次 `resume()` 核查摘要漂移，自动抓出旧草案回退与丢失约束，在严格 `token_budget` 内只注入必要增量。
 
-当前安装包与示例见 [Elephas v0.4.0 Release](https://github.com/roldychn/elephas/releases/tag/v0.4.0)。
+![Elephas 抗压缩断崖与 LongMemEval 公开基准实测](docs/compaction-cliff.svg)
 
-### v0.4.0 新增能力（纯 CPU 0 显存 + Blackwell GPU 同步支持）
+安装包、Hooks 模板与可复现评测见 [Elephas Releases](https://github.com/roldychn/elephas/releases)（PyPI 发布后支持 `uvx elephas-mcp` 一行免装启动）。
+
+### v0.4.1 新增能力（零摩擦 Hooks、`uvx elephas-mcp` 入口与 LongMemEval CPU RRF）
+- **Claude Code / Codex 零摩擦生命周期 Hooks（`elephas hook {pre-compact,post-compact,post-tool}`）**：直接复制 [`integrations/claude-code/settings.json`](integrations/claude-code/settings.json)，即可自动在 `/compact` 前保存检查点与红线提示、压缩后自动审计并注入增量简报、工具大输出超阈值自动无损外置为 `obs://` 句柄（[60 秒配置指南](docs/hooks.zh-CN.md)）。
+- **纯 CPU 多子面 BM25-RRF 排序修复（`context_pack`）**：修复了纯 CPU 模式下多子面装包按时间而非 BM25 相关性排序的问题，使 Tier-0 纯 CPU（`0 VRAM`）在公开学术基准 **LongMemEval** 上从 **61.7% 跃升至 78.3%**（反超全量 20 轮塞入 **+20.0 个百分点**，Token 缩减 **16.1×**）。
+- **免参 MCP 入口与官方 MCP Registry 清单（`server.json`）**：新增 `elephas-mcp` 直接 stdio 入口（支持 `uvx elephas-mcp`），配置 PyPI Trusted Publishing（OIDC）与通过官方校验的 `io.github.roldychn/elephas` 注册清单。
+
+### v0.4.0 核心能力（纯 CPU 0 显存 + Blackwell GPU 同步支持）
 - **显式 `revert` 回滚边与多分支血缘（`revert_memory`）**：支持 `A -> B -> revert(B) -> C` 非破坏性回滚与再演进，保留全部历史原文，并在 `audit_summary()` 中拦截回退到已回滚方案的漂移。
 - **零 LLM 写入期符号冲突检测**：写入时自动检测端口/IP/数据库/框架分歧与极性反转，低成本记录 `contested_with` 冲突边。
 - **无损观测折叠（`spill_observation` / `expand_observation` / `fold_observations`）**：将冗长工具输出折叠为 1–3 行 `obs://` 存根并保留不可压缩 `pinned` 约束（工作站本地 Qwen 自主调用工具展开句柄实测 **8/8**，朴素 4 轮压缩仅 **6/8**，单轮 Prompt Token 下降 **75.7%**）。
@@ -47,7 +54,22 @@ Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图�
 - **升级到 DGX Spark GB10（~4.2 GiB）**后，域内召回条数再缩减 **60%**（`6.64 → 2.71`）、OOD 噪音比纯 CPU 再降 **9 倍**（`1.50 → 0.17`）、比未校准 GPU RAG 降 **24 倍**（`4.00 → 0.17`），并获得跨语种语义审计与像素级搜图，同时把工作站 100% 显存留给本地 LLM。
 - **如实说明边界**：在 96 GB 旗舰工作站模型上，104k 全量上下文同样可达 `20/20`（代价是 87× token 与 6.3×–9.5× 更慢的冷启动）；24 条笔记的小规模下未校准 GPU top-4 也能靠强模型自身兜住 `20/20`，但每轮 OOD 都会塞入 4 条无关噪音。
 
-### 2. DGX Spark GB10 校准拒答与尾部降噪实测（v0.3.0）
+### 2. 公开学术基准实测：LongMemEval（`n=60`，20 会话真实干扰池，纯 CPU 0 显存）
+
+任意无显卡电脑一键复现：`python examples/check_longmemeval.py --base-url http://127.0.0.1:18080/v1 --model <model> --limit 60 --sessions-per-question 20 --seed 42`
+
+从官方 [`xiaowu0162/longmemeval-cleaned`](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) 全部 6 类题型分层抽取 60 题，每题混入真实其他会话干扰至 20 轮对话（平均 **35,690 prompt tokens**），在 RTX PRO 6000 `qwen38-flash-next`（`--disable-thinking`）上实测，原始数据见 [`docs/longmemeval-results.json`](docs/longmemeval-results.json)：
+
+| LongMemEval 方案（`n=60`，每题 20 个真实会话） | 总准确率 | 时序推理 (15) | 跨会话综合 (10) | 知识更新 (15) | 单会话用户 (10) | 偏好 (5) | 平均 Tokens | 中位推理延迟 | 检索耗时 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `full_haystack`（全量 20 会话硬塞上下文） | 35/60 (**58.3%**) | 7/15 (46.7%) | 4/10 (40.0%) | **13/15 (86.7%)** | 6/10 (60.0%) | 2/5 (40.0%) | 35,690 | 2,460 ms | — |
+| `naive_top3_rag`（平铺 Top-3 词法检索） | 36/60 (**60.0%**) | 9/15 (60.0%) | 1/10 (10.0%) | 12/15 (80.0%) | 8/10 (80.0%) | 2/5 (40.0%) | **1,083** | **348 ms** | 1.5 ms |
+| **`elephas_cpu`（Tier-0 纯 CPU `context_pack` + RRF）** | **47/60 (78.3%)** | **13/15 (86.7%)** | **5/10 (50.0%)** | **13/15 (86.7%)** | **9/10 (90.0%)** | **3/5 (60.0%)** | **2,216 (-93.8%)** | **512 ms (快 4.8×)** | **3.6 ms** |
+
+- **为什么 3.5 万 Token 全量硬塞反而低 20 个百分点（`58.3% → 78.3%`）**：即便在 262k 长窗口模型上，多会话无关闲聊也会显著稀释时序推理注意力（`46.7% → 86.7%`，**+40 个百分点**）；Elephas 纯 CPU 多子面 RRF 在 **3.6 ms** 内只取出按时间排好序的关键证据，Token 砍掉 **93.8%**、推理提速 **4.8×**。
+- **为什么朴素 Top-3 RAG 在跨会话综合崩溃（`1/10` vs `5/10`）**：单路 Top-3 会漏掉分散在不同会话的次要线索，多子面装包零显存即可把跨会话综合拉升 **5 倍**。
+
+### 3. DGX Spark GB10 校准拒答与尾部降噪实测
 
 复现命令：`python examples/check_abstention.py`：
 
@@ -60,7 +82,7 @@ Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图�
 | 多模态图搜 Top-1 / OOD 干净拒答（中英） | 4/4 / 0/4 | **4/4 / 4/4** |
 | 查询中位延迟（GB10，预热后） | — | **36.8 ms** |
 
-### 3. 三级算力梯队：从纯 CPU 笔记本到 DGX Spark
+### 4. 三级算力梯队：从纯 CPU 笔记本到 DGX Spark
 
 | 部署档位 | 硬件要求 | 可用能力 |
 | --- | --- | --- |
@@ -80,12 +102,13 @@ Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图�
 4. **压缩后一键纠偏复原（`resume` + `audit_summary`）**：核查宿主压缩摘要里的旧草案回退与丢失约束，内联标注修复并列出匹配 `original_image` 原图凭据。
 
 ```sh
-uv tool install --python 3.12 ".[agent]"
-codex mcp add elephas -- elephas mcp
-claude mcp add elephas -- elephas mcp
+# PyPI 安装（本地源码目录可把 elephas-mcp 换为 ".[agent]"）
+uv tool install elephas-mcp
+codex mcp add elephas -- elephas-mcp
+claude mcp add elephas -- elephas-mcp
 ```
 
-完整配置与 `PreCompact` / SSH DGX Spark 接法见 [docs/agents.zh-CN.md](docs/agents.zh-CN.md)。
+如需 Claude Code 自动 `PreCompact` / `SessionStart[compact]` / `PostToolUse`（`obs://` 大输出外置）Hooks，直接复制 [`integrations/claude-code/settings.json`](integrations/claude-code/settings.json)，详见[零摩擦 Hooks 配置指南](docs/hooks.zh-CN.md)；远程 SSH DGX Spark 接法见 [docs/agents.zh-CN.md](docs/agents.zh-CN.md)。
 
 ---
 

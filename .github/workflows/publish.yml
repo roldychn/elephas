@@ -1,0 +1,92 @@
+name: Publish to PyPI and MCP Registry
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish_mcp_registry:
+        description: "Also publish server.json to the official MCP Registry"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - name: Build and audit release distributions
+        run: python scripts/build_release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+  publish-pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pypi-dist
+          path: dist/
+      - name: Publish elephas-mcp to PyPI via Trusted Publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-mcp-registry:
+    needs: publish-pypi
+    if: ${{ github.event_name == 'release' || inputs.publish_mcp_registry }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for PyPI package propagation
+        run: |
+          VERSION="$(python3 -c 'import json; print(json.load(open("server.json"))["version"])')"
+          for i in $(seq 1 18); do
+            if curl -fsSL "https://pypi.org/pypi/elephas-mcp/${VERSION}/json" >/dev/null 2>&1; then
+              echo "elephas-mcp==${VERSION} is live on PyPI"
+              exit 0
+            fi
+            echo "Waiting for PyPI propagation (${i}/18)..."
+            sleep 5
+          done
+          echo "Timed out waiting for elephas-mcp==${VERSION} on PyPI" >&2
+          exit 1
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3.8.1
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o "$archive" "$base/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity-regexp "https://github.com/modelcontextprotocol/registry/.*" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar -xzf "$archive" mcp-publisher
+          sudo mv mcp-publisher /usr/local/bin/mcp-publisher
+      - name: Validate server.json
+        run: mcp-publisher validate
+      - name: Login via GitHub OIDC and publish
+        run: |
+          mcp-publisher login github-oidc
+          mcp-publisher publish
