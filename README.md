@@ -107,8 +107,6 @@ Reproduce on 0 VRAM: `python examples/check_agent_amplification.py --base-url <u
 | **Zero-Friction Hooks + Installer** | `elephas install`, `elephas hook doctor` | Agents forgetting to call memory tools manually (`PreCompact` / `SessionStart` / `PostToolUse`) |
 | **Multimodal Original Recall** | `attach_image`, `find_images`, `original_image` | Returns byte-identical original images on demand (caption + pHash on CPU; pixel NVFP4 on Blackwell) |
 
-![Elephas browser view showing verified quote, revision lineage, and original image](https://raw.githubusercontent.com/roldychn/elephas/main/docs/blackwell-notebook.webp)
-
 ---
 
 ## Documentation & Verification

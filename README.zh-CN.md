@@ -106,8 +106,6 @@ elephas hook doctor
 | **零摩擦 Hooks 与一键安装器** | `elephas install`、`elephas hook doctor` | 彻底解决 Agent 忘了主动调记忆工具的问题（`PreCompact`/`SessionStart`/`PostToolUse`） |
 | **字节级原图召回** | `attach_image`、`find_images`、`original_image` | 按需返回字节完全一致的原图（CPU 靠图注+感知哈希，Blackwell 支持 NVFP4 像素检索） |
 
-![Elephas 本地浏览器界面：查看核验原话、修订链与原图下载](https://raw.githubusercontent.com/roldychn/elephas/main/docs/blackwell-notebook.webp)
-
 ---
 
 ## 文档与自测
