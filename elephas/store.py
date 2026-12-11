@@ -17,6 +17,15 @@ MAX_IMAGE = 12 * 1024 * 1024
 ID_RE = re.compile(r"[a-f0-9]{32}")
 CJK = r"\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af"
 WORDS = re.compile(rf"[{CJK}]+|[^\W_]+", re.UNICODE)
+_QUERY_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does",
+    "for", "from", "had", "has", "have", "how", "i", "if", "in", "is", "it", "its",
+    "me", "my", "of", "on", "or", "our", "should", "that", "the", "their", "them",
+    "these", "they", "this", "to", "us", "was", "we", "were", "what", "when",
+    "where", "which", "who", "why", "will", "with", "would", "you", "your",
+    "的", "了", "是", "在", "和", "与", "或", "有", "就", "也", "都", "把", "被",
+    "吗", "呢", "吧", "啊", "请", "帮", "我", "你", "他", "她", "它", "们", "这", "那",
+})
 
 
 def tokens(text):
@@ -43,6 +52,23 @@ def iso(value):
     return (
         datetime.fromtimestamp(value, timezone.utc).isoformat().replace("+00:00", "Z")
     )
+
+
+def annotate(row):
+    item = dict(row)
+    item["pinned"] = bool(item.get("pinned", 0))
+    item["recorded_at"] = iso(item["at"])
+    item["status"] = "superseded" if item.get("replaced_by") else "current"
+    return item
+
+
+def base_cautions(item):
+    cautions = []
+    if item.get("replaced_by"):
+        cautions.append("superseded_revision")
+    if item.get("role") == "reference":
+        cautions.append("reference_not_owner_decision")
+    return cautions
 
 
 def image_info(data):
@@ -94,6 +120,22 @@ class Notebook:
                     DELETE FROM lex WHERE rowid=old.rowid;
                 END;
             """)
+            cols = {r["name"] for r in db.execute("PRAGMA table_info(notes)")}
+            if "pinned" not in cols:
+                db.execute("ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS checkpoints(
+                    id TEXT PRIMARY KEY,
+                    topic TEXT NOT NULL,
+                    goal TEXT NOT NULL,
+                    next_step TEXT NOT NULL DEFAULT '',
+                    rejected TEXT NOT NULL DEFAULT '[]',
+                    open_questions TEXT NOT NULL DEFAULT '[]',
+                    source TEXT NOT NULL DEFAULT '',
+                    at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS checkpoints_topic_at ON checkpoints(topic, at DESC);
+            """)
 
     @contextmanager
     def connect(self, write=False):
@@ -119,6 +161,7 @@ class Notebook:
         image=None,
         replaces=None,
         at=None,
+        pinned=None,
     ):
         context = quote if context is None else context
         for label, val, bound in (
@@ -154,6 +197,7 @@ class Notebook:
             if db.execute("SELECT 1 FROM notes WHERE id=?", (uid,)).fetchone():
                 return self.get(uid, db)
             stored_image = digest
+            is_pinned = bool(pinned) if pinned is not None else False
             if replaces:
                 old = self.get(replaces, db)
                 if old["replaced_by"] or stamp <= old["at"] or old["role"] != role:
@@ -161,13 +205,15 @@ class Notebook:
                         "A revision needs the current evidence, the same author role and a later date"
                     )
                 stored_image = digest or old["image"]
+                if pinned is None:
+                    is_pinned = bool(old.get("pinned", False))
             if image is not None:
                 db.execute(
                     "INSERT OR IGNORE INTO assets VALUES(?,?,?,?)",
                     (digest, mime, fingerprint, image),
                 )
             row = db.execute(
-                "INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO notes(id,title,quote,context,source,role,at,image,parent,pinned) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (
                     uid,
                     title,
@@ -178,6 +224,7 @@ class Notebook:
                     stamp,
                     stored_image,
                     replaces,
+                    1 if is_pinned else 0,
                 ),
             )
             fields = [" ".join(tokens(v)) for v in (title, quote, context, source)]
@@ -196,7 +243,7 @@ class Notebook:
         row = db.execute(self.select + " WHERE n.id=?", (uid,)).fetchone()
         if row is None:
             raise KeyError("Memory not found")
-        return dict(row)
+        return annotate(row)
 
     def history(self, uid):
         with self.connect() as db:
@@ -208,6 +255,97 @@ class Notebook:
             while chain[-1]["replaced_by"]:
                 chain.append(self.get(chain[-1]["replaced_by"], db))
             return chain
+
+
+    def save_checkpoint(
+        self,
+        *,
+        topic,
+        goal,
+        next_step="",
+        rejected=None,
+        open_questions=None,
+        source="",
+        at=None,
+    ):
+        for label, val, bound, required in (
+            ("topic", topic, 160, True),
+            ("goal", goal, 2000, True),
+            ("next_step", next_step or "", 2000, False),
+            ("source", source or "", 512, False),
+        ):
+            if not isinstance(val, str) or len(val) > bound or (required and not val.strip()):
+                raise ValueError(f"Invalid {label} (maximum {bound} characters)")
+        rej = [str(x).strip() for x in (rejected or []) if str(x).strip()][:30]
+        oq = [str(x).strip() for x in (open_questions or []) if str(x).strip()][:30]
+        stamp = timestamp(at)
+        identity = [topic.strip(), goal.strip(), (next_step or "").strip(), rej, oq, (source or "").strip(), stamp]
+        uid = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()[:32]
+        with self.connect(write=True) as db:
+            db.execute(
+                "INSERT OR REPLACE INTO checkpoints(id,topic,goal,next_step,rejected,open_questions,source,at) VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    uid,
+                    topic.strip(),
+                    goal.strip(),
+                    (next_step or "").strip(),
+                    json.dumps(rej, ensure_ascii=False),
+                    json.dumps(oq, ensure_ascii=False),
+                    (source or "").strip(),
+                    stamp,
+                ),
+            )
+            row = db.execute("SELECT * FROM checkpoints WHERE id=?", (uid,)).fetchone()
+        return self._format_checkpoint(row)
+
+    @staticmethod
+    def _format_checkpoint(row):
+        return {
+            "id": row["id"],
+            "topic": row["topic"],
+            "goal": row["goal"],
+            "next_step": row["next_step"],
+            "rejected": json.loads(row["rejected"]),
+            "open_questions": json.loads(row["open_questions"]),
+            "source": row["source"],
+            "at": row["at"],
+            "recorded_at": iso(row["at"]),
+        }
+
+    def latest_checkpoint(self, topic=None):
+        with self.connect() as db:
+            if topic and topic.strip():
+                row = db.execute(
+                    "SELECT * FROM checkpoints WHERE lower(topic)=lower(?) ORDER BY at DESC, id DESC LIMIT 1",
+                    (topic.strip(),),
+                ).fetchone()
+            else:
+                row = db.execute(
+                    "SELECT * FROM checkpoints ORDER BY at DESC, id DESC LIMIT 1"
+                ).fetchone()
+        return self._format_checkpoint(row) if row is not None else None
+
+    def list_checkpoints(self, limit=10):
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT * FROM checkpoints ORDER BY at DESC, id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [self._format_checkpoint(r) for r in rows]
+
+    def pinned_current(self, *, scope="owner", as_of=None, limit=20):
+        where, args = self.filter(scope, False, as_of)
+        where += " AND n.pinned=1"
+        with self.connect() as db:
+            return [
+                annotate(r)
+                for r in db.execute(
+                    self.select
+                    + " WHERE "
+                    + where
+                    + " ORDER BY n.at DESC,n.id LIMIT ?",
+                    [*args, limit],
+                )
+            ]
 
     def forget(self, uid):
         with self.connect(write=True) as db:
@@ -261,6 +399,7 @@ class Notebook:
         engine=None,
         offset=0,
         revisions=False,
+        allow_low_confidence=False,
     ):
         if not isinstance(query, str) or len(query) > 1200 or not 1 <= limit <= 100:
             raise ValueError("Search accepts up to 1200 characters and 1–100 results")
@@ -278,7 +417,7 @@ class Notebook:
             db.execute("BEGIN")
             if not query.strip() and picture is None:
                 return [
-                    dict(r)
+                    annotate(r)
                     for r in db.execute(
                         self.select
                         + " WHERE "
@@ -296,13 +435,26 @@ class Notebook:
                     args,
                 )
                 ranked = sorted(
-                    rows,
-                    key=lambda r: (
-                        int(r["fingerprint"], 16) ^ int(fingerprint, 16)
-                    ).bit_count(),
+                    (
+                        (
+                            (int(r["fingerprint"], 16) ^ int(fingerprint, 16)).bit_count(),
+                            r,
+                        )
+                        for r in rows
+                    ),
+                    key=lambda pair: pair[0],
                 )
-                return [dict(r) for r in ranked[offset : offset + limit]]
-            terms = list(dict.fromkeys(tokens(query)))[:96]
+                out = []
+                for dist, r in ranked[offset : offset + limit]:
+                    item = annotate(r)
+                    item["match_mode"] = "fingerprint"
+                    item["hamming_distance"] = dist
+                    item["cautions"] = base_cautions(item)
+                    out.append(item)
+                return out
+            raw_terms = list(dict.fromkeys(tokens(query)))
+            filtered_terms = [t for t in raw_terms if t not in _QUERY_STOPWORDS]
+            terms = (filtered_terms or raw_terms)[:96]
             lexical = []
             if terms:
                 sql = (
@@ -312,7 +464,7 @@ class Notebook:
                     + " ORDER BY bm25(lex,4,3,1,0.5),n.at DESC,n.id LIMIT ?"
                 )
                 lexical = [
-                    dict(r)
+                    annotate(r)
                     for r in db.execute(
                         sql,
                         [
@@ -323,7 +475,21 @@ class Notebook:
                     )
                 ]
             if engine is None:
-                return lexical[offset : offset + limit]
+                out = []
+                for item in lexical[offset : offset + limit]:
+                    item["match_mode"] = "fts5"
+                    item["relevance"] = "lexical"
+                    item["cautions"] = base_cautions(item)
+                    out.append(item)
+                return out
             return engine.rank(
-                db, self.select, where, args, lexical, query, picture, limit + offset
+                db,
+                self.select,
+                where,
+                args,
+                lexical,
+                query,
+                picture,
+                limit + offset,
+                allow_low_confidence=allow_low_confidence,
             )[offset:]

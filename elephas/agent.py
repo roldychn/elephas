@@ -4,7 +4,8 @@ import os
 
 from mcp.server.fastmcp import FastMCP, Image
 
-from .retention import is_private
+from .context_pack import build_context_pack, build_resume_pack
+from .retention import is_injected_prompt, is_private
 from .server import decode_image
 
 
@@ -13,28 +14,122 @@ def start(book, engine=None):
 
     @mcp.tool()
     def remember(
-        title: str, quote: str, message: str, source: str, replaces: str | None = None
+        title: str,
+        quote: str,
+        message: str,
+        source: str,
+        replaces: str | None = None,
+        pinned: bool | None = None,
     ) -> dict:
         """Record a reusable owner decision, quoting their actual words. Pass the complete user message
         as message, a session/turn label as source, and the previous receipt for an explicit correction.
-        Keep temporary requests and quoted third-party preferences in the conversation. Respect opt-outs."""
+        Keep temporary requests, system wrappers, and quoted third-party preferences out of memory.
+        Respect opt-outs."""
         if is_private(message):
             raise ValueError("This message excludes retention")
+        if is_injected_prompt(message):
+            raise ValueError("System or scheduled prompt wrappers cannot be stored")
         return book.remember(
-            title=title, quote=quote, context=message, source=source, replaces=replaces
+            title=title,
+            quote=quote,
+            context=message,
+            source=source,
+            replaces=replaces,
+            pinned=pinned,
         )
 
     @mcp.tool()
     def recall(
-        query: str, owner_only: bool = True, as_of: str | None = None
+        query: str,
+        owner_only: bool = True,
+        as_of: str | None = None,
+        include_history: bool = False,
+        allow_low_confidence: bool = False,
     ) -> list[dict]:
-        """Return source candidates. Check the actual quote, speaker, date and scope before answering."""
+        """Search verified memory candidates. Inspect quote, recorded_at, status, role, relevance,
+        and cautions before answering. An empty list means no reliable matching memory was found
+        (abstained) — tell the user what is missing instead of guessing. Never treat superseded
+        revisions or reference notes as current owner decisions. Pass allow_low_confidence=True
+        only when you explicitly want borderline candidates."""
         return book.search(
             query,
             scope="owner" if owner_only else "all",
+            history=include_history,
             as_of=as_of,
             limit=8,
             engine=engine,
+            allow_low_confidence=allow_low_confidence,
+        )
+
+
+    @mcp.tool()
+    def context_pack(
+        query: str,
+        owner_only: bool = True,
+        token_budget: int = 1200,
+        include_pinned: bool = True,
+        as_of: str | None = None,
+        allow_low_confidence: bool = False,
+    ) -> dict:
+        """Assemble a compact, conflict-resolved working set for long-context tasks.
+        Decomposes multi-constraint queries across facets, attaches explicit superseded-vs-current
+        revision diffs, includes standing pinned constraints within token_budget, and cleanly
+        abstains (abstained=True) when no reliable memory matches."""
+        return build_context_pack(
+            book,
+            query,
+            scope="owner" if owner_only else "all",
+            as_of=as_of,
+            engine=engine,
+            token_budget=token_budget,
+            include_pinned=include_pinned,
+            allow_low_confidence=allow_low_confidence,
+        )
+
+
+    @mcp.tool()
+    def checkpoint(
+        topic: str,
+        goal: str,
+        next_step: str = "",
+        rejected: list[str] | None = None,
+        open_questions: list[str] | None = None,
+        source: str = "",
+    ) -> dict:
+        """Save a compact structured state capsule before context compaction or session handoff.
+        Records the active goal, next step, rejected dead-ends (so a post-compaction session never
+        repeats them), and open questions."""
+        return book.save_checkpoint(
+            topic=topic,
+            goal=goal,
+            next_step=next_step,
+            rejected=rejected,
+            open_questions=open_questions,
+            source=source,
+        )
+
+    @mcp.tool()
+    def resume(
+        task: str,
+        topic: str | None = None,
+        summary: str | None = None,
+        owner_only: bool = True,
+        token_budget: int = 1500,
+        allow_low_confidence: bool = False,
+    ) -> dict:
+        """Recover verified working state after context compaction or in a fresh session.
+        Combines the latest checkpoint, multi-facet calibrated context_pack, revision diffs,
+        standing pinned constraints, and matching image receipts. Pass the host's compaction
+        summary in `summary` to automatically detect dropped rules or regressions to superseded drafts."""
+        return build_resume_pack(
+            book,
+            task,
+            topic=topic,
+            summary=summary,
+            scope="owner" if owner_only else "all",
+            engine=engine,
+            token_budget=token_budget,
+            allow_low_confidence=allow_low_confidence,
         )
 
     @mcp.tool()
@@ -57,9 +152,19 @@ def start(book, engine=None):
         )
 
     @mcp.tool()
-    def find_images(description: str) -> list[dict]:
-        """Find images by caption or, with the Blackwell backend, by visible content."""
-        return book.search(description, scope="images", limit=5, engine=engine)
+    def find_images(
+        description: str, allow_low_confidence: bool = False
+    ) -> list[dict]:
+        """Find images by caption or, with the Blackwell backend, by visible content.
+        An empty list means no image cleared the relevance threshold; pass allow_low_confidence=True
+        only when you explicitly want weaker visual matches."""
+        return book.search(
+            description,
+            scope="images",
+            limit=5,
+            engine=engine,
+            allow_low_confidence=allow_low_confidence,
+        )
 
     @mcp.tool()
     def original_image(receipt: str) -> Image:

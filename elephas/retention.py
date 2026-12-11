@@ -39,3 +39,13 @@ def is_private(text):
     # A question about the feature does not authorize storing the surrounding message.
     normalized = unicodedata.normalize("NFKC", text)
     return bool(PRIVATE.search(normalized) or NON_RETENTION.search(normalized))
+
+
+INJECTED_PROMPT = rx(
+    r"^\s*(?:<environment_context>|#\s*AGENTS\.md\s+instructions|<instructions>|<heartbeat>|<automation\b|<app-context\b|<system-reminder>|<multi_agent_\w+>|you are running as a scheduled heartbeat\b)"
+)
+
+
+def is_injected_prompt(text):
+    normalized = unicodedata.normalize("NFKC", text)
+    return bool(INJECTED_PROMPT.search(normalized))

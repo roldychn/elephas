@@ -25,6 +25,67 @@ A Codex CLI 0.172.0 app-server client discovered and called all six standard MCP
 
 The first client recorded an A4 print decision, linked the correction to A5 with a PDF exception, and saved two public images. A separate opt-out write was rejected. The second client retrieved the current quote and source, traced both revisions and recovered the 791,555-byte flight portrait exactly. The CPU image lookup used captions. On the Spark, both captions were neutral attachment labels and the visual query ranked the portrait first. Calls were issued explicitly through the client tool API. The choice of when to call a tool in ordinary conversation depends on the host agent and its instructions.
 
+## Calibrated abstention & long-context amplification results for 0.3.0
+
+Measured on **December 11, 2026** on real shipping hardware. Raw machine outputs are archived in [v0.3.0-results.json](v0.3.0-results.json). Historical 0.2.0 and 0.1.0 readings below remain unmodified.
+
+### DGX Spark GB10 — retrieval, parity, and abstention (`v0.3.0`)
+
+- **NVFP4 kernel parity (`ELEPHAS_TEST_NVFP4=1`)**: `test_reference_codes_and_scales` passed on NVIDIA GB10 (`torch 2.11.0+cu130`, `transformers 5.6.2`, `triton 3.6.0`). All 16 runnable tests passed on the GPU environment (1 MCP-client test skipped where the `agent` extra was not installed; all 16 CPU + MCP tests passed on the workstation checkout).
+- **Classic 6-case Blackwell retrieval (`examples/check_blackwell.py --rounds 5`)**: `6/6` top-1 hits, `2/2` byte-identical originals. First uncached paper question: **62.3 ms** (`startup_s: 32.23`). Warm medians: `scene_1` **10.8 ms**, `image_1` **65.1 ms**, `scene_2` **33.3 ms**, `image_2` **240.0 ms**, `paper` **35.9 ms**, `binding` **12.0 ms**.
+- **Calibrated abstention & noise pruning (`examples/check_abstention.py`)**:
+
+| Check (NVIDIA GB10, Triton NVFP4 + GPU BF16 rerank, `min_rerank_logit=-3.68`, `min_image_cosine=0.20`) | Uncalibrated (`allow_low_confidence=True`) | Calibrated (`v0.3.0` default) |
+| --- | ---: | ---: |
+| In-domain text Top-1 (EN + ZH, revisions) | 9/9 | **9/9** |
+| Avg notes returned per in-domain query | 7.0 | **1.0** |
+| OOD text clean abstentions (`[]`) | 0/12 (12/12 false positives) | **12/12 (0/12 false positives)** |
+| Override escape hatch tagged `low_confidence_match` | — | **12/12** |
+| Single-note notebook (in-domain hit / OOD abstain) | — | **True / True** |
+| Multimodal image Top-1 (EN + ZH) | 4/4 | **4/4** |
+| Multimodal image OOD clean abstentions | 0/4 | **4/4** |
+| Median query latency (21 text queries, warm) | — | **36.8 ms** |
+
+### 104k long-context & 3-cycle anti-compaction benchmark: CPU-only vs. DGX Spark GB10 (`examples/check_agent_amplification.py`)
+
+Synthetic 3-cycle engineering history (`420,864` chars, ~104k prompt tokens, 24 active owner decisions including 4 three-step revision chains and 4 colleague/vendor chatter entries) evaluated on 20 hard bilingual QA cases (3-step revisions, 4-constraint compound synthesis, policy-violation audits, and near-miss OOD distractors). Local inference ran `NVIDIA Qwen3.8-Flash-Next-FP4-Local` (`--disable-thinking`, `max_tokens=640`) via vLLM on an RTX PRO 6000 Blackwell Workstation Edition (96 GB). The local model performed 3 consecutive real compactions across the 3 cycles (`compaction_total_llm_ms: 10,958 ms` GPU run / `10,687 ms` CPU run, final summary ~1,510 chars).
+
+| Mode & tier (20 hard bilingual tasks) | Overall | In-Domain | 3-Step Rev | Compound Synth | Policy Audit | OOD Abstain | Avg Ret (In/OOD) | Avg Prompt Tokens | Cold First Turn | Median Latency | Retrieval Median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `windowed_context_16k` | 8/20 | 2/14 | 0/4 | 1/6 | 1/4 | 6/6 | — | 15,892 | 1,195.1 ms | 1,275.3 ms | 0.0 ms |
+| `real_compaction_3cycle` (GPU run) | 13/20 | 7/14 | 4/4 | 1/6 | 2/4 | 6/6 | — | 551 | 317.1 ms | 654.7 ms | 0.0 ms |
+| `real_compaction_3cycle` (CPU run) | 15/20 | 9/14 | 3/4 | 3/6 | 3/4 | 6/6 | — | 551 | 318.9 ms | 565.5 ms | 0.0 ms |
+| `full_long_context` | 20/20 | 14/14 | 4/4 | 6/6 | 4/4 | 6/6 | — | 104,110 | 6,739.6 ms | 1,279.0 ms | 0.0 ms |
+| `naive_single_rag` — Tier 0 CPU FTS5 | 16/20 | 10/14 | 4/4 | 4/6 | 2/4 | 6/6 | 3.86 / 1.50 | 217 | 305.9 ms | 401.4 ms | 0.8 ms |
+| **`compaction_plus_elephas` — Tier 0 CPU FTS5 (0 VRAM)** | **20/20** | **14/14** | **4/4** | **6/6** | **4/4** | **6/6** | 6.64 / 1.50 | 1,477 | **708.1 ms** | **849.8 ms** | **3.1 ms** |
+| `naive_single_rag` — Tier 2 GB10 GPU (`limit=4`, unfiltered) | 20/20 | 14/14 | 4/4 | 6/6 | 4/4 | 6/6 | 4.00 / 4.00 | 249 | 405.3 ms | 607.8 ms | 107.5 ms |
+| **`compaction_plus_elephas` — Tier 2 DGX Spark GB10** | **20/20** | **14/14** | **4/4** | **6/6** | **4/4** | **6/6** | **2.71 / 0.17** | **1,192** | **1,070.3 ms** | **1,136.6 ms** | 397.9 ms |
+
+**Key findings & honest caveats:**
+- **Tier 0 CPU-only (`0 GiB VRAM`)**: `Elephas v0.3.0 resume()` rescued the 3-cycle compaction cliff (`15/20 → 20/20`), beat 16k windowed context (`8/20 → 20/20`), and beat single-query FTS5 RAG (`16/20 → 20/20`, policy audit `2/4 → 4/4`) in **3.1 ms** retrieval latency (`708.1 ms` cold start, `9.5×` faster than 104k raw context).
+- **Tier 2 DGX Spark GB10 (`~4.2 GiB`)**: rescued the 3-cycle compaction cliff (`13/20 → 20/20`, compound synthesis `1/6 → 6/6`), cut in-domain retrieved notes **60%** vs CPU (`6.64 → 2.71`), cut OOD bleed **9×** vs CPU (`1.50 → 0.17`) and **24×** vs unfiltered GPU RAG (`4.00 → 0.17`), and ran full Nemotron semantic verification of the 1,509-char compaction summary inside `397.9 ms` median round-trip over SSH loopback.
+- On this 96 GB workstation model, `full_long_context` also scored `20/20` (at 87× more prompt tokens and 6.3×–9.5× slower cold prefill; turns 2–20 benefited from vLLM prefix caching), and unfiltered GPU `naive_single_rag` scored `20/20` on this 24-note library while injecting 4.0 irrelevant notes on every OOD turn.
+- All 21 unit tests (19 runnable GPU tests on GB10 including `ELEPHAS_TEST_NVFP4=1` parity, plus 20 CPU+MCP tests on the workstation checkout) passed.
+
+### Two-node 54k single-fact offloading check (`v0.3.0`)
+
+Synthetic 500-turn project transcript (`222,806` chars, ~54k prompt tokens) containing 8 owner decisions (4 revised later) and 3 third-party reference notes, evaluated on 16 bilingual QA cases (8 in-domain + 8 OOD, including 4 near-miss distractors). Local inference ran `NVIDIA Qwen3.8-Flash-Next-FP4-Local` via vLLM on an RTX PRO 6000 Blackwell Workstation Edition (96 GB); Elephas v0.3.0 ran on NVIDIA DGX Spark GB10 over an SSH loopback tunnel.
+
+| Mode & setting | Pass (16 QA) | Avg Retrieved (In / OOD) | Avg Prompt Tokens | First Turn (Cold) | Median Latency | p95 Latency | Median Spark Retrieval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Long-context only, direct (`--disable-thinking`) | 16/16 | 0 / 0 | 54,357 | 3,714.8 ms | 604.2 ms | 777.8 ms | 0.0 ms |
+| Uncalibrated GPU RAG, direct | 16/16 | 8.0 / 8.0 | 381 | 349.2 ms | 359.4 ms | 420.0 ms | 79.8 ms |
+| **Calibrated GPU RAG (`v0.3.0`), direct** | **16/16** | **1.0 / 0.12** | **153.7** | **459.4 ms** | **322.6 ms** | **459.4 ms** | **56.9 ms** |
+| Long-context only, thinking (`max_tokens=1024`) | 16/16 | 0 / 0 | 54,393 | 4,303.5 ms | 1,416.8 ms | 2,776.4 ms | 0.0 ms |
+| Uncalibrated GPU RAG, thinking | 16/16 | 8.0 / 8.0 | 417 | 716.0 ms | 720.1 ms | 1,124.5 ms | 88.4 ms |
+| **Calibrated GPU RAG (`v0.3.0`), thinking** | **16/16** | **1.0 / 0.12** | **189.7** | **710.8 ms** | **964.6 ms** | **2,941.0 ms** | **82.4 ms** |
+
+**Scope & honest caveats:**
+- On this 16-question synthetic corpus with sufficient output budget, the 96 GB workstation model scored 16/16 in all three regimes. The measured gain on this hardware is dramatic **long-context offloading** (287×–354× fewer prompt tokens, 6.1×–8.1× faster cold first turn, 1.9× faster warm direct median, and 100% of workstation VRAM preserved for the LLM) plus **noise elimination** (`8.0` → `1.0` in-domain notes, `8.0` → `0.12` OOD notes).
+- In the long-context baseline, turns 2–16 reused vLLM's automatic prefix cache for the identical 54k transcript; turn 1 reflects cold prefill.
+- With thinking enabled on calibrated OOD abstentions, the model occasionally spent additional reasoning tokens verifying the empty-memory state (driving thinking `p95` to `2,941.0 ms`), whereas direct mode stayed at `459.4 ms` p95.
+- One near-miss OOD question (`"body font size ... Atlas handbook"`) surfaced the `"Atlas handbook print edition"` note (just above `-3.68`); the model still abstained accurately because the retrieved quote did not specify a font size.
+
 ## Blackwell hardware results for 0.2.0
 
 The six distinct queries returned the expected item first and both files matched their originals in all five completed runs below. Times are milliseconds on the loopback HTTP API. The three image columns show the median of five timed repetitions after one warm-up. The last column is the first uncached paper-size question with both decisions eligible for reranking. Repeated text queries can reuse reranker scores. The first scene request also builds the index. [Individual readings and runtime reports](blackwell-results.json)

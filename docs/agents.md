@@ -89,3 +89,45 @@ elephas from-turn /path/to/rollout.jsonl --title "Cover format" --quote "Keep th
 For a session-bound MCP server, set `ELEPHAS_TRANSCRIPT` to one rollout path in the server environment. The extra `remember_from_turn` tool then resolves a quote against that file, including an optional attachment number.
 
 This reads the explicitly named JSONL and accepts exactly one matching user-role turn. For native option replies it checks the original question's tool call, title and slot. Add `--attachment 2` to keep the second embedded user image from that turn when the user's retention instructions allow it. The receipt uses the original timestamp. The source defaults to the filename and line number. Use `--source` to supply a shareable label. No transcript directory is watched by default. The importer handles canonical Codex response-item records. Its retention cues cover English and Chinese; the caller also has to honor the user's actual instructions.
+
+## Epistemic metadata and calibrated abstention (v0.3.0)
+
+Every `recall` and `find_images` result now carries machine-readable trust cues alongside the original SQLite fields:
+
+- `recorded_at`: ISO 8601 UTC timestamp matching `at`.
+- `status`: `"current"` or `"superseded"` (appears when `include_history=true` or `as_of` surfaces an older revision).
+- `match_mode`: `"gpu_rerank"`, `"gpu_multimodal"`, `"fts5"`, or `"fingerprint"`.
+- `relevance`: `"high"`, `"medium"`, `"low"`, or `"lexical"` (CPU FTS5).
+- `rerank_logit` / `cosine`: raw Nemotron scores when running with `--gpu`.
+- `cautions`: explicit risk flags such as `["superseded_revision"]`, `["reference_not_owner_decision"]`, or `["low_confidence_match"]`.
+
+In GPU mode, Elephas scores every text candidate (including single-note libraries) with `Nemotron-3.5-Rerank-1B-BF16` and prunes candidates below `ELEPHAS_RERANK_MIN_LOGIT` (default `-3.68`) and images below `ELEPHAS_IMAGE_MIN_COSINE` (default `0.20`). When no candidate clears the gate, `recall` / `find_images` returns `[]` cleanly so the agent tells the user what is missing rather than fabricating from irrelevant notes. Pass `allow_low_confidence=true` (or CLI `--allow-low-confidence`) only when you explicitly want borderline candidates.
+
+`remember` rejects both explicit user opt-outs and injected system/automation wrappers (`<heartbeat>`, `<automation...>`, `<system-reminder>`, `<environment_context>`, `# AGENTS.md instructions`).
+
+## Pairing a local OpenAI-compatible agent with a Spark memory plane
+
+When a workstation GPU is mostly occupied by a local LLM server (vLLM, SGLang, llama.cpp), run Elephas on a second Blackwell machine such as DGX Spark and connect over SSH MCP or a loopback SSH tunnel (`ssh -N -L 7341:127.0.0.1:7341 user@spark-host`). This keeps ~100% of the inference GPU's VRAM free for the local model while cutting multi-session prompt size from tens of thousands of tokens down to only the threshold-verified decisions needed for the current turn. Reproduce the three-way long-context comparison with `examples/check_agent_amplification.py`.
+
+If you already run an HTTP Spark RAG service, `elephas recall "<query>" --spark --scope owner --json` supports `--history` and `--allow-low-confidence` and returns the structured `{scope, abstained, retrieval_confidence, epistemic_guidance, chunks}` payload.
+
+## Anti-compaction workflow across Claude Code, Codex, Antigravity, and local models
+
+Elephas v0.3.0 adds three tools built specifically to eliminate **context-compaction drift** and **long-context bloat**:
+
+| Tool / CLI | Purpose |
+| --- | --- |
+| `remember(..., pinned=true)` / `elephas remember --pin` | Mark a standing hard constraint so `context_pack` and `resume` keep it active even when a later turn omits its keywords. Revisions inherit `pinned` automatically. |
+| `context_pack(query, token_budget=1200)` / `elephas pack` | Decompose compound multi-constraint queries into sub-facets, resolve `CURRENT` vs `SUPERSEDED` revision diffs, include standing `pinned` constraints within `token_budget`, and abstain cleanly (`abstained=true`) on OOD. |
+| `checkpoint(topic, goal, next_step, rejected)` / `elephas checkpoint` | Persist a structured state capsule (including rejected dead-ends) right before `/compact` or a session handoff. |
+| `resume(task, topic, summary=...)` / `elephas resume` | Re-hydrate after compaction: combines latest `checkpoint`, `context_pack`, matching `image_receipts`, and an automatic `summary_audit` that flags dropped constraints or regressions to superseded values in `summary`. |
+
+### Claude Code (`PreCompact` / `SessionStart` pattern)
+
+Register Elephas with `claude mcp add elephas -- elephas mcp` (or pass `["--db", "/path/to/project.sqlite", "mcp", "--gpu"]`). Add to `CLAUDE.md`:
+
+> Before `/compact` or ending a long phase, call `checkpoint` with the active goal, next step, and rejected approaches, and store any new standing rules with `remember(..., pinned=true)`. Right after compaction or in a fresh session, call `resume(task=..., topic=..., summary=<compacted summary>)` and apply any `COMPACTION DRIFT REPAIRS` before editing.
+
+### Antigravity, Codex, and local OpenAI-compatible agents
+
+Any MCP host can connect to the same SQLite notebook (locally on CPU with zero VRAM, or on a remote DGX Spark over SSH MCP) so decisions made in Codex or Antigravity stay immediately verifiable in Claude Code or a local vLLM/Qwen agent without replaying 100k tokens of raw chat logs. For constrained 8k–16k local models, set `token_budget=512`–`900` on `context_pack` / `resume`.

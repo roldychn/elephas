@@ -95,3 +95,39 @@ elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印�
 ```
 
 记录使用对话中的时间戳，来源默认是文件名和行号。可以用 `--source` 换成适合分享的标签。导入范围由调用方显式指定的会话文件决定。
+
+## 认知元数据与校准拒答（v0.3.0）
+
+`recall` 与 `find_images` 返回的每条记录在保留原有字段的基础上，新增以下可供本地模型和前沿 Agent 直接判读的元数据：
+
+- `recorded_at`：对应 `at` 的 ISO 8601 UTC 时间戳，避免模型误读 Unix 秒数。
+- `status`：`"current"` 或 `"superseded"`（在 `include_history=true` 或 `as_of` 查看历史时明确标记已被替代的旧版本）。
+- `match_mode`：`"gpu_rerank"`、`"gpu_multimodal"`、`"fts5"` 或 `"fingerprint"`。
+- `relevance`：`"high"`、`"medium"`、`"low"` 或 `"lexical"`（CPU FTS5 模式）。
+- `rerank_logit` / `cosine`：GPU 模式下的 Nemotron 原始打分。
+- `cautions`：显式风险提示列表，如 `["superseded_revision"]`、`["reference_not_owner_decision"]`、`["low_confidence_match"]`。
+
+在 GPU 模式下，Elephas 会对全部文本候选（包括单条笔记库）运行 `Nemotron-3.5-Rerank-1B-BF16` 交叉编码重排，默认过滤低于 `ELEPHAS_RERANK_MIN_LOGIT`（`-3.68`）的文本和低于 `ELEPHAS_IMAGE_MIN_COSINE`（`0.20`）的图像。若无候选过门限，工具返回空列表 `[]` 实现干净拒答；只有在明确想放宽排查时才传 `allow_low_confidence=true`（CLI 为 `--allow-low-confidence`）。
+
+`remember` 现同时拦截用户“别记/不要存”口令与 `<heartbeat>`、`<automation...>`、`<system-reminder>`、`<environment_context>` 等系统自动化包装文本。
+
+## 本地模型工作站 + DGX Spark 独立记忆面
+
+当工作站显卡主要留给本地 LLM（vLLM / SGLang / llama.cpp）时，把 Elephas 放在 DGX Spark 上并通过 SSH MCP 或本地端口转发（`ssh -N -L 7341:127.0.0.1:7341 user@spark-host`）接入，即可在零占用推理卡显存的前提下，把跨会话长上下文压缩为当前轮真正需要的少量精准决定。可使用 `examples/check_agent_amplification.py` 复现三路长上下文对比。
+
+若已部署 HTTP Spark RAG 服务，`elephas recall "<query>" --spark --scope owner --json` 支持 `--history` 和 `--allow-low-confidence`，并保留服务端返回的 `abstained`、`retrieval_confidence` 与 `epistemic_guidance` 字段。
+
+## 面向 Claude Code、Codex、Antigravity 与本地模型的抗压缩工作流
+
+Elephas v0.3.0 新增了一套专门减少 **Compacting 干扰** 与 **长上下文膨胀** 的工具链：
+
+| MCP 工具 / CLI | 作用 |
+| --- | --- |
+| `remember(..., pinned=true)` / `elephas remember --pin` | 标记常驻硬约束；即使后续提问没点名关键词，`context_pack` 与 `resume` 也会在预算内带出。修订新版本自动继承 `pinned`。 |
+| `context_pack(query, token_budget=1200)` / `elephas pack` | 把复合多约束提问拆分为子意图召回、附带 `CURRENT` 与 `SUPERSEDED` 对照、按 `token_budget` 装包并在 OOD 时干净拒答（`abstained=true`）。 |
+| `checkpoint(topic, goal, next_step, rejected)` / `elephas checkpoint` | 在 `/compact` 或跨会话交接前保存目标、下一步与已否定死胡同（`rejected`）。 |
+| `resume(task, topic, summary=...)` / `elephas resume` | 压缩后一键复原：整合最新 `checkpoint`、`context_pack`、匹配图片凭据，并对传入的 `summary` 做 `summary_audit` 自动抓出丢失规则与旧草案回退。 |
+
+### Claude Code / Codex / Antigravity / 本地模型统一接入
+
+使用 `claude mcp add elephas -- elephas mcp`、`codex mcp add elephas -- elephas mcp` 或在 Antigravity / Cursor 的 MCP JSON 中指向同一份 SQLite（纯 CPU 零显存，或通过 SSH 指向 DGX Spark `--gpu`），即可跨 Agent 共享同一份零失真记忆面。对于 8k–16k 窗口的受限本地小模型，可将 `context_pack` / `resume` 的 `token_budget` 设为 `512`–`900`。

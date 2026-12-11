@@ -2,73 +2,94 @@
 
 *阿西莫夫《基地》里的记忆仪（Elephas）存下录音，重放时分毫不差——一个文明能带走的记忆。Elephas 把这台装置交给你的 Agent。*
 
-[English](README.md) · [接入 Agent](docs/agents.zh-CN.md) · [Blackwell 部署](docs/blackwell.zh-CN.md)
+[English](README.md) · [接入 Agent](docs/agents.zh-CN.md) · [Blackwell 部署](docs/blackwell.zh-CN.md) · [验收记录](docs/validation.md)
 
-Elephas 是给 **Agent** 用的本地图文 RAG。你在一次对话里定了规矩、改了主意，或发过一张照片，换个会话，Agent 也能找回来。它通过 MCP 工具查询你的原话、出处和后续修订，也能取回图片原件。记忆可以放在工作站或 DGX Spark 上。
+Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图文记忆面（RAG over MCP）**，面向完整算力光谱放大 Agent 能力——从 **0 显存纯 CPU 笔记本与小模型**，到 **100k–1M 上下文的前沿与本地 Agent**（Claude Code、Codex、Antigravity、本地 Qwen/vLLM、Hermes）。
 
-当前安装包和示例见 [Elephas v0.2.1 Release](https://github.com/roldychn/elephas/releases/tag/v0.2.1)。从旧名称版本升级请先读[升级说明](docs/upgrading.md)。
+### 核心命题：压缩断崖（Compaction Cliff） vs. 上下文税（Context Tax）
 
-## 真机实测（0.2.0）
+当前 Agent 记忆实践普遍卡在三个有缺陷的默认方案之间：
 
-0.2.0 在真机上计过时，不刷跑分。六项检查，每项首位命中预期条目；两份原件在所有五轮完成测试中字节级一致。
+1. **把 100k–1M tokens 全塞进上下文**：旗舰卡上准确度不错，但每轮要背负线性增长的 prefill 与 KV 显存税（实测 104k 冷启动就要 `6.7 s`，低带宽设备上 `30+ s`），把 8k–16k 小模型直接挡在门外，而且一开新会话或切换 Agent（如 Claude Code → Codex → 本地模型）记忆就断层。
+2. **依赖散文式 `/compact` 压缩摘要**：看似省 token，却存在隐蔽的**压缩断崖**——实测仅经历 **3 轮连续真实模型压缩**，24 条工程决定的通过率就从 `20/20` 跌到 **`13/20`**（多约束综合仅 `1/6`），悄悄丢掉加密算法、限流、印刷修订与 Webhook 规矩，而且 Agent 根本不知道压缩丢了什么。
+3. **直接套未校准语义 RAG**：遇到域外问题 **100% 硬塞无关旧记录**（GPU 模式下 `12/12` 误报），纯词法单查在多约束综合与策略审计上也会漏召回。
 
-loopback HTTP 耗时：三项图片结果为五轮预热中位数，文本结果为首次未缓存查询。这是历史 v0.2.0 实测，不是 v0.2.1 的新跑分。
+**Elephas 把“散文压缩”和“原文外部记忆”做成互补**：宿主可以放心压缩对话叙事，把不可失真的事实（用户原话、追加修订链、常驻 `pinned` 红线、已否定死胡同、字节级原图）留在可校准记忆面里；压缩完成后调用一次 `resume()` 核查摘要漂移，自动抓出旧草案回退与丢失约束，在严格 `token_budget` 内只注入必要增量。
 
-| 检查项 | DGX Spark GB10 | RTX PRO 6000 |
+当前安装包与示例见 [Elephas v0.3.0 Release](https://github.com/roldychn/elephas/releases/tag/v0.3.0)。升级指南见[升级说明](docs/upgrading.md)。
+
+## 真机实测（v0.3.0，2026-12-11）
+
+### 1. 104k 长上下文与 3 轮连续压缩实测（纯 CPU 0 显存 vs. DGX Spark GB10）
+
+任意无显卡电脑可用 `python examples/check_agent_amplification.py --cpu ...` 复现，Blackwell 双节点可用 `--elephas-url` 复现。由本地模型自身对 3 周期约 104k tokens 合成历史（24 条决定、4 组 3 步修订链与同事/厂商干扰记录）连续做 **3 轮真实压缩**，再评测 **20 道中英高难题**（`NVIDIA Qwen3.8-Flash-Next-FP4-Local`，RTX PRO 6000，`--disable-thinking`）。
+
+| 方案（20 道中英高难题，24 条决定） | 总分 | 域内 | 多约束综合 | 策略审计 | 召回条数 (域内/OOD) | 平均 Prompt Tokens | 冷启动首轮 | 检索中位耗时 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `windowed_context_16k`（16k 受限小窗口） | 8/20 | 2/14 | 1/6 | 1/4 | — | 15,892 | 1,195 ms | — |
+| `real_compaction_3cycle`（3 轮真实压缩摘要，GPU 轮 / CPU 轮） | 13/20 · 15/20 | 7/14 · 9/14 | 1/6 · 3/6 | 2/4 · 3/4 | — | 551 | 317 ms | — |
+| `full_long_context`（全量 ~104k 塞进提示词） | 20/20 | 14/14 | 6/6 | 4/4 | — | 104,110 | 6,740 ms | — |
+| `naive_single_rag` — **Tier 0 纯 CPU FTS5**（单查 top-4） | **16/20** | 10/14 | 4/6 | **2/4** | 3.86 / 1.50 | 217 | 306 ms | 0.8 ms |
+| **`compaction_plus_elephas` — Tier 0 纯 CPU FTS5（0 显存）** | **20/20** | **14/14** | **6/6** | **4/4** | 6.64 / 1.50 | 1,477 | **708 ms（快 9.5×）** | **3.1 ms** |
+| `naive_single_rag` — **Tier 2 GB10 GPU**（无过滤 top-4） | 20/20 | 14/14 | 6/6 | 4/4 | 4.00 / **4.00** | 249 | 405 ms | 107.5 ms |
+| **`compaction_plus_elephas` — Tier 2 DGX Spark GB10（~4.2 GiB）** | **20/20** | **14/14** | **6/6** | **4/4** | **2.71 / 0.17** | **1,192（缩减 87×）** | **1,070 ms（快 6.3×）** | 397.9 ms\* |
+
+\*包含经 SSH loopback 的多子面 Nemotron 批量检索与对整段 1,509 字符压缩摘要的 Nemotron 交叉编码语义审计。
+
+**每一层的真实贡献（不夸大、直接给权衡）：**
+- **纯 CPU 档（`0 GiB 显存`，检索仅 `3.1 ms`）**就足以填平压缩断崖（`15/20 → 20/20`）、远超 16k 滑动窗口（`8/20 → 20/20`），并凭多子面装包 + `pinned` 常驻规则 + 漂移审计击败传统单查 FTS5 RAG（`16/20 → 20/20`，策略审计 `2/4 → 4/4`）。
+- **升级到 DGX Spark GB10（~4.2 GiB）**后，域内召回条数再缩减 **60%**（`6.64 → 2.71`）、OOD 噪音比纯 CPU 再降 **9 倍**（`1.50 → 0.17`）、比未校准 GPU RAG 降 **24 倍**（`4.00 → 0.17`），并获得跨语种语义审计与像素级搜图，同时把工作站 100% 显存留给本地 LLM。
+- **如实说明边界**：在 96 GB 旗舰工作站模型上，104k 全量上下文同样可达 `20/20`（代价是 87× token 与 6.3×–9.5× 更慢的冷启动）；24 条笔记的小规模下未校准 GPU top-4 也能靠强模型自身兜住 `20/20`，但每轮 OOD 都会塞入 4 条无关噪音。
+
+### 2. DGX Spark GB10 校准拒答与尾部降噪实测（v0.3.0）
+
+复现命令：`python examples/check_abstention.py`：
+
+| 指标（`NVIDIA GB10`，Triton NVFP4 + GPU BF16 重排） | 未校准 GPU（`v0.2.1` 行为） | 校准 GPU（`v0.3.0` 默认） |
 | --- | ---: | ---: |
-| 首次未缓存文本提问（两条修订参与重排） | 75.4 ms | 114.6 ms |
-| 按画面描述找肖像（文搜图） | 11.2 ms | 11.1 ms |
-| 以图找图（肖像） | 68.1 ms | 39.5 ms |
-| 以图找图（截图） | 240.3 ms | 80.6 ms |
+| 域内文本 Top-1（中英双语 + 修订） | 9/9 | **9/9** |
+| 域内平均返回条数（越低越干净） | 7.0 条 | **1.0 条** |
+| 域外 OOD 文本干净拒答（`[]`） | 0/12（12/12 误报） | **12/12（0/12 误报）** |
+| 单条稀疏库 OOD 拒答 | 跳过重排直接返回 | **干净拒答** |
+| 多模态图搜 Top-1 / OOD 干净拒答（中英） | 4/4 / 0/4 | **4/4 / 4/4** |
+| 查询中位延迟（GB10，预热后） | — | **36.8 ms** |
 
-- 图片像素和文字共用一个官方 **Nemotron-3.5-Embed-1B-NVFP4**，文本候选由官方 **Nemotron-3.5-Rerank-1B-BF16** 重排。
-- 工作站一行是另一推理任务占用大部分显卡、PyTorch 显存限 2.5 GiB、BF16 重排放 CPU 时测得；Spark 一行的两个模型都在 GPU 上。
-- Triton 与 PyTorch 两套 NVFP4 打包内核在所有测试形状上产出逐字节一致的 E2M1 与 FP8 block scale（每台 GPU 10/10）。
-- **NVFP4 把占用压低。** 同一个官方 1B 编码器 checkpoint，NVFP4 在盘上只有 1.2 GB，BF16 版是 3.0 GB。两个模型都在 GPU 时，整个检索栈在 Spark 上 torch 峰值 allocated 4.22 GiB、reserved 4.25 GiB。配好 GPU 环境后运行 `python examples/vram_probe.py` 可复现。
-- 服务启动要加载两个模型权重（Spark 约 31 秒，原始读数里有每次报告），表中耗时不含启动。测试库是个人规模，不是语料库跑分。
-- 完整口径、失败轮次说明与逐轮读数见 [验收记录](docs/validation.md) · [blackwell-results.json](docs/blackwell-results.json)
+### 3. 三级算力梯队：从纯 CPU 笔记本到 DGX Spark
 
-## 让 Agent 记住决定
+| 部署档位 | 硬件要求 | 可用能力 |
+| --- | --- | --- |
+| **Tier 0 — 纯 CPU** | 任意笔记本/台式机/Arm64（`0 GiB 显存`、`<50 MB 内存`） | 完整 SQLite FTS5 `remember` / `recall` / `context_pack` / `checkpoint` / `resume` / `audit_summary` / `revisions`（中位 `3.1 ms`）及图注+感知哈希找图 |
+| **Tier 1 — 共享显存** | ~2.5 GiB 空余显存（`ELEPHAS_RERANK_DEVICE=cpu`） | NVFP4 GPU 编码 + 画面像素搜图 + CPU BF16 校准重排，与本地 LLM 共卡共存 |
+| **Tier 2 — 独立 Blackwell 记忆面** | ~4.2 GiB 统一内存/显存（DGX Spark GB10 / RTX Spark / 工作站显卡） | **Nemotron-3.5-Embed-1B-NVFP4**（磁盘 1.2 GB）+ **Nemotron-3.5-Rerank-1B-BF16** 同驻 GPU（`check_blackwell.py` 6/6 首位命中、2/2 原图字节一致） |
 
-比如，你先说 **“这期印刷版用 A4。”** 后来又说 **“印刷版改成 A5，PDF 还是 A4。”** 过几天开个新会话，问 **“印刷版最后定了多大？”**
+完整原始数据与历史 v0.2.0 记录见 [docs/validation.md](docs/validation.md) · [docs/v0.3.0-results.json](docs/v0.3.0-results.json) · [docs/blackwell-results.json](docs/blackwell-results.json)。
 
-接入 Elephas 的 Agent 可以用 `remember` 保存第一次决定，再把第二句话关联为修订。新会话里，它用 `recall` 找到有效的那条原话，就有依据回答 **“印刷版是 A5，PDF 仍是 A4。”** 如果你追问“原来定的是什么”，它还可以用 `revisions` 翻出先前的 A4 记录。
+## 通用抗压缩工作流（Claude Code / Codex / Antigravity / 本地 Qwen）
 
-### 接入 Codex
+一套标准 stdio MCP 服务，四端通用：
 
-在源码根目录执行以下命令。用 CPU 就能跑通这套文字记忆流程。
-
-使用原生 Windows Arm64 时，先准备 [OpenSSL 构建依赖](docs/blackwell.zh-CN.md#rtx-spark-原生-windows)。
+1. **钉住不可丢失的原话与修订（`remember`、`pinned=true`、`replaces=<id>`）**：追加修订链保存用户原话与例外条件。
+2. **压缩前保存状态胶囊（`checkpoint`）**：记录目标、下一步与**已否定的死胡同（`rejected`）**。
+3. **多子面装包（`context_pack`）**：复合多约束问题拆分子意图召回、附带 `CURRENT` vs `SUPERSEDED` 对照、按 `token_budget` 带入常驻 `pinned` 红线，OOD 干净拒答。
+4. **压缩后一键纠偏复原（`resume` + `audit_summary`）**：核查宿主压缩摘要里的旧草案回退与丢失约束，内联标注修复并列出匹配 `original_image` 原图凭据。
 
 ```sh
 uv tool install --python 3.12 ".[agent]"
 codex mcp add elephas -- elephas mcp
+claude mcp add elephas -- elephas mcp
 ```
 
-开一个新的 Codex 会话。可以把下面这段放进 Agent 的指令，让它在日常对话里自己判断何时读写：
+完整配置与 `PreCompact` / SSH DGX Spark 接法见 [docs/agents.zh-CN.md](docs/agents.zh-CN.md)。
 
-> 我说出以后还会用到的决定或偏好时，把原话、适用条件和来源一起记入 Elephas。改主意时关联旧记录。我问“之前怎么定的”时，先查记忆、核对原话再回答。我说不用存的内容留在当前会话。
+---
 
-想先看看工具实际返回什么，可以运行 `uv run --locked --extra agent python examples/agent_memory.py`。示例用两个独立的 MCP 会话访问同一个临时库，演示改口后怎样找回最新决定和出处。其他支持 stdio MCP 的客户端也能接入。[工具参数、客户端配置和远程 Spark 接法](docs/agents.zh-CN.md)
+## Blackwell 本地 Agent 技术栈
 
-## 让 Agent 在 Blackwell 上找图
+Elephas 是面向本地与前沿 Agent 的模块化技术栈中的**可校准记忆与抗压缩增强层**（[主页总览](https://github.com/roldychn)）：
 
-你在对话里发来照片时，客户端可以把允许保存的附件原始字节交给 `attach_image`。下次说 **“帮我找一下那张穿橙色飞行服的肖像”**，Agent 可以调用 `find_images` 按画面检索，再用 `original_image` 取回候选原图，核对后发给你。
+- **记忆与抗压缩增强（CPU / DGX Spark）**：[elephas](https://github.com/roldychn/elephas) — 基于 MCP 的可校准 NVFP4 多模态 RAG、修订链、`context_pack` 与压缩漂移修复
+- **本地模型推理与能力评测**：[qwen-fp4-deployment-bench](https://github.com/roldychn/qwen-fp4-deployment-bench) — DGX Spark 与 RTX PRO 6000 上的 FP4 能力、长上下文、视觉与吞吐配对实测
+- **多节点可观测性**：[terminal-monitor](https://github.com/roldychn/terminal-monitor) — 本机/远端 GPU、vLLM 与 Codex/Hermes 终端监控
+- **本地 Agent 实战**：[nightjar](https://github.com/roldychn/nightjar)（受限本地模型家庭网络看护） · [sparky-artificial-life](https://github.com/roldychn/sparky-artificial-life)（DGX Spark 持续运行具身实验）
 
-GPU 模式下，图片像素和文字共用上面那个 Nemotron 编码器，CPU 模式按图片说明搜索。把 GPU 运行环境和权重放在运行 MCP 服务的机器上，让客户端启动 `elephas mcp --gpu`。Agent 在工作站、模型和记忆库在无显示器的 Spark 上时，也可以通过 SSH 接入。
-
-[DGX Spark 与 Linux RTX 工作站](docs/blackwell.zh-CN.md#dgx-spark-与-linux-rtx-工作站) · [Windows Arm64 的 RTX Spark](docs/blackwell.zh-CN.md#rtx-spark-原生-windows) · [其他 Blackwell 与真机结果](docs/blackwell.zh-CN.md)
-
-## 查看 Agent 记了什么
-
-运行 `elephas serve`，在浏览器打开 `http://127.0.0.1:7341`，就能核对原话、追溯修订或下载原图。如果 Agent 指定了 `--db`，在同一台机器上给浏览器服务传入相同的库路径。
-
-![在浏览器中核对命中的飞行员肖像、出处和原图](docs/blackwell-notebook.webp)
-
-想体验独立的示例库，可以运行 `elephas demo`，配置好 GPU 后也可以运行 `elephas demo --gpu`。点 **Images**，搜索 `orange flight suit`，在 **Flight portrait** 下方点 **Download original** 即可保存原图。[观看操作演示](docs/walkthrough.webp)
-
-## 数据和来源
-
-文字、图片和修订都存在 SQLite 中，默认路径是 `~/.local/share/elephas/notebook.sqlite`。用 `ELEPHAS_HOME` 可以改目录。备份时使用 SQLite backup API，或先停写再复制。运行 `elephas forget-chain RECEIPT` 会删除整条修订链及失去引用的原图。
-
-普通 MCP 写入由客户端提供发言人、来源和完整用户消息。Elephas 会核对引句确实出现在消息里。对于明确绑定的 Codex 会话，`remember_from_turn` 还能核对用户角色，并找回选项回答对应的原问题。检索结果供 Agent 核对。当前版本面向个人记忆库，在筛选出的向量中进行检索。[验收记录](docs/validation.md)
+Elephas 代码使用 [Apache License 2.0](LICENSE)。示例照片和字体见[单独署名与许可](elephas/assets/CREDITS.txt)。NVIDIA 模型权重按其各自许可单独下载。

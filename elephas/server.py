@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 
+from .context_pack import build_context_pack, build_resume_pack
 from .store import ID_RE, MAX_IMAGE
 
 
@@ -76,6 +77,22 @@ def serve(book, port, engine=None, demo=False):
                         **({"gpu": engine.runtime} if engine else {}),
                     },
                 )
+            if method == "GET" and path == "/api/checkpoints":
+                return self.send(200, book.list_checkpoints())
+            if method == "GET" and path == "/api/pack":
+                q = {k: v[-1] for k, v in parse_qs(route.query).items()}
+                packed = build_context_pack(
+                    book,
+                    q.get("q", ""),
+                    scope=q.get("scope", "owner"),
+                    as_of=q.get("as_of"),
+                    engine=engine,
+                    token_budget=int(q.get("budget", "1200")),
+                    max_items=int(q.get("limit", "8")),
+                    include_pinned=q.get("include_pinned", "1") != "0",
+                    allow_low_confidence=q.get("allow_low_confidence") == "1",
+                )
+                return self.send(200, packed)
             if method == "GET" and path == "/api/notes":
                 q = {k: v[-1] for k, v in parse_qs(route.query).items()}
                 rows = book.search(
@@ -87,6 +104,7 @@ def serve(book, port, engine=None, demo=False):
                     offset=int(q.get("offset", "0")),
                     revisions=q.get("revisions") == "1",
                     engine=engine,
+                    allow_low_confidence=q.get("allow_low_confidence") == "1",
                 )
                 return self.send(200, rows)
             parts = path.strip("/").split("/")
@@ -101,7 +119,7 @@ def serve(book, port, engine=None, demo=False):
                 if parts[3] == "image":
                     mime, data = book.asset(parts[2])
                     return self.send(200, data, mime)
-            if method == "POST" and path in {"/api/notes", "/api/similar"}:
+            if method == "POST" and path in {"/api/notes", "/api/similar", "/api/checkpoints", "/api/resume"}:
                 if self.headers.get_content_type() != "application/json":
                     return self.send(415, {"error": "Use application/json"})
                 n = int(self.headers.get("Content-Length", "0"))
@@ -113,11 +131,48 @@ def serve(book, port, engine=None, demo=False):
                 if not isinstance(payload, dict):
                     raise ValueError("Expected a JSON object")
                 image = decode_image(payload.pop("image_b64", None))
+                if path == "/api/checkpoints":
+                    return self.send(
+                        201,
+                        book.save_checkpoint(
+                            topic=payload.get("topic", ""),
+                            goal=payload.get("goal", ""),
+                            next_step=payload.get("next_step", ""),
+                            rejected=payload.get("rejected"),
+                            open_questions=payload.get("open_questions"),
+                            source=payload.get("source", ""),
+                            at=payload.get("at"),
+                        ),
+                    )
+                if path == "/api/resume":
+                    return self.send(
+                        200,
+                        build_resume_pack(
+                            book,
+                            payload.get("task", ""),
+                            topic=payload.get("topic"),
+                            summary=payload.get("summary"),
+                            scope=payload.get("scope", "owner"),
+                            as_of=payload.get("as_of"),
+                            engine=engine,
+                            token_budget=int(payload.get("token_budget", 1500)),
+                            include_pinned=bool(payload.get("include_pinned", True)),
+                            include_images=bool(payload.get("include_images", True)),
+                            allow_low_confidence=bool(payload.get("allow_low_confidence", False)),
+                        ),
+                    )
                 if path == "/api/similar":
                     if image is None:
                         raise ValueError("Choose an image")
+                    allow_low = bool(payload.get("allow_low_confidence", False))
                     return self.send(
-                        200, book.search(picture=image, scope="images", engine=engine)
+                        200,
+                        book.search(
+                            picture=image,
+                            scope="images",
+                            engine=engine,
+                            allow_low_confidence=allow_low,
+                        ),
                     )
                 if not {
                     "title",
@@ -131,15 +186,21 @@ def serve(book, port, engine=None, demo=False):
                     "role",
                     "at",
                     "replaces",
+                    "pinned",
                 }:
                     raise ValueError(
-                        "Supply title, quote and source, with optional context, role, timestamp and predecessor"
+                        "Supply title, quote and source, with optional context, role, timestamp, pinned and predecessor"
                     )
+                pinned = payload.pop("pinned", None)
+                if pinned is not None and not isinstance(pinned, bool):
+                    raise ValueError("pinned must be a boolean")
                 if any(
                     not isinstance(v, str) for v in payload.values() if v is not None
                 ):
                     raise ValueError("Expected text fields")
-                return self.send(201, book.remember(**payload, image=image))
+                return self.send(
+                    201, book.remember(**payload, pinned=pinned, image=image)
+                )
             return self.send(404, {"error": "Not found"})
 
         def handle_request(self, method):

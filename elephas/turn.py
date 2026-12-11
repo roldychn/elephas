@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from .image_intent import capture_mask
-from .retention import FOLLOW, PREVIOUS, RESUME, SESSION, is_private
+from .retention import FOLLOW, PREVIOUS, RESUME, SESSION, is_injected_prompt, is_private
 from .server import decode_image
 
 REPLY = "<send_user_message_question_reply>"
@@ -48,9 +48,7 @@ def from_turn(book, path, *, title, quote, source=None, attachment=None, replace
                 continue
             blocks = payload.get("content", [])
             raw = "\n".join(b["text"] for b in blocks if b.get("type") == "input_text")
-            if not raw or raw.lstrip().startswith(
-                ("<environment_context>", "# AGENTS.md instructions", "<INSTRUCTIONS>")
-            ):
+            if not raw or is_injected_prompt(raw):
                 continue
             pictures = [
                 b.get("image_url", "") for b in blocks if b.get("type") == "input_image"
