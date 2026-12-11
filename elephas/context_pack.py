@@ -28,7 +28,7 @@ _CJK_RE = re.compile(r"[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 # Purely structural, domain-agnostic high-signal tokens: CLI flags, times/versions/numbers,
 # uppercase/alphanumeric codes (e.g. A5, HTTP, TLS, 03:00, 3.11), and hyphenated identifiers.
 _STRUCTURAL_MARKER_RE = re.compile(
-    r"(?:--[a-z][a-z0-9-]{1,}|\b\d{1,2}:\d{2}\b|\b\d+(?:\.\d+)+\b|\b[A-Z][A-Z0-9_-]{1,}\b|\b[A-Za-z]+-[A-Za-z0-9-]+\b|\b\d+\b)"
+    r"(?:--[a-z][a-z0-9-]{1,}|\b\d{1,2}:\d{2}\b|\b\d+(?:\.\d+)+\b|\b[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+\b|\b[A-Z][A-Z0-9_-]{1,}\b|\b[A-Za-z]+\d+[A-Za-z0-9]*\b|\b\d+\b)"
 )
 
 
@@ -233,7 +233,7 @@ def build_context_pack(
         entry = dict(item)
         entry.pop("_lexical_rrf", None)
         entry["matched_facets"] = matched_facets.get(item["id"], [])
-        if include_revision_diffs and (item.get("parent") or item.get("reverted_child")):
+        if include_revision_diffs and (item.get("parent") or item.get("reverted_child") or item.get("conflict_status") == "reverted_active"):
             chain = book.history(item["id"])
             prior = [
                 {
@@ -363,7 +363,7 @@ def audit_summary(
         # Check superseded revisions for stale literal regression
         stale_hits = []
         superseded = item.get("superseded_quotes")
-        if superseded is None and (item.get("parent") or item.get("reverted_child")):
+        if superseded is None and (item.get("parent") or item.get("reverted_child") or item.get("conflict_status") == "reverted_active"):
             chain = book.history(item["id"])
             superseded = [
                 {
@@ -385,7 +385,7 @@ def audit_summary(
         sem_score = sem_logits.get(item["id"])
         sem_ok = sem_score is not None and sem_min is not None and sem_score >= sem_min
 
-        if stale_hits and struct_ratio < 0.5:
+        if stale_hits and ((struct and struct_ratio < 0.5) or (not struct and term_ratio < 0.5)):
             regressed.append(
                 {
                     "id": item["id"],

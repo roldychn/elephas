@@ -1,0 +1,78 @@
+{
+  "protocol": "Stratified blind cross-family audit of LLM-judged non-exact answers (15 items per regime x 4 regimes x 2 datasets = 120 items). Auditor received ONLY (category, question, gold, pred) with regime and primary_judge stripped.",
+  "combined_120": {
+    "agreement": "119/120 (99.2%)",
+    "cohens_kappa": 0.9831,
+    "total_disagreements": 1
+  },
+  "locomo": {
+    "dataset": "LoCoMo (n=60 blind stratified non-exact audit across all 4 regimes)",
+    "primary_judge": "qwen38-flash-next",
+    "independent_blind_auditor": "Gemini (cross-family, blinded to regime & primary_judge)",
+    "agreement": "59/60 (98.3%)",
+    "cohens_kappa": 0.9645,
+    "by_regime_in_sample": {
+      "elephas_cpu": {
+        "qwen_yes": 4,
+        "blind_yes": 4,
+        "n": 15
+      },
+      "elephas_gb10_nvfp4": {
+        "qwen_yes": 9,
+        "blind_yes": 9,
+        "n": 15
+      },
+      "full_haystack": {
+        "qwen_yes": 8,
+        "blind_yes": 7,
+        "n": 15
+      },
+      "naive_top3_rag": {
+        "qwen_yes": 2,
+        "blind_yes": 2,
+        "n": 15
+      }
+    },
+    "disagreements": [
+      {
+        "idx": 26,
+        "regime": "full_haystack",
+        "cat": "multi-hop",
+        "qwen": true,
+        "gemini_blind": false,
+        "gold": "Changes to her body, losing unsupportive friends",
+        "pred": "Caroline has faced changes in her relationships, where some close friends remained supportive while others could not handle her transition, "
+      }
+    ]
+  },
+  "longmemeval_s": {
+    "dataset": "Official LongMemEval-S (n=60 blind stratified non-exact audit across all 4 regimes)",
+    "primary_judge": "qwen38-flash-next",
+    "independent_blind_auditor": "Gemini (cross-family, blinded to regime & primary_judge)",
+    "agreement": "60/60 (100.0%)",
+    "cohens_kappa": 1.0,
+    "by_regime_in_sample": {
+      "elephas_cpu": {
+        "qwen_yes": 9,
+        "blind_yes": 9,
+        "n": 15
+      },
+      "elephas_gb10_nvfp4": {
+        "qwen_yes": 4,
+        "blind_yes": 4,
+        "n": 15
+      },
+      "full_haystack": {
+        "qwen_yes": 10,
+        "blind_yes": 10,
+        "n": 15
+      },
+      "naive_top3_rag": {
+        "qwen_yes": 7,
+        "blind_yes": 7,
+        "n": 15
+      }
+    },
+    "disagreements": []
+  }
+}

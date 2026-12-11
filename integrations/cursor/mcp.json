@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "elephas": {
+      "command": "uvx",
+      "args": ["elephas-mcp"]
+    }
+  }
+}

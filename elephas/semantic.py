@@ -160,27 +160,33 @@ class Semantic:
                 return self.encoder.encode_image(image, role="document")
         return self.encoder.encode_texts([self.passage(row)], role="document")[0]
 
-    def sync(self, book):
-        # Commit one batch at a time. A failed inference leaves each missing row eligible for retry.
+    def sync(self, book, batch_size=32):
+        # Commit one batch at a time; batch text notes together for high Blackwell throughput.
         count = 0
+        step = max(1, int(batch_size))
         with self.lock:
             while True:
                 with book.connect() as db:
                     db.execute("BEGIN")
                     rows = db.execute(
-                        "SELECT n.* FROM notes n LEFT JOIN vectors v ON v.note=n.id AND v.model=? WHERE v.note IS NULL LIMIT 8",
-                        (MODEL_KEY,),
+                        "SELECT n.* FROM notes n LEFT JOIN vectors v ON v.note=n.id AND v.model=? WHERE v.note IS NULL LIMIT ?",
+                        (MODEL_KEY, step),
                     ).fetchall()
                     if not rows:
                         return count
-                    encoded = [
-                        (
-                            MODEL_KEY,
-                            self.document(r, db).astype("<f4").tobytes(),
-                            r["id"],
+                    text_rows = [r for r in rows if not r["image"]]
+                    img_rows = [r for r in rows if r["image"]]
+                    encoded = []
+                    if text_rows:
+                        vecs = self.encoder.encode_texts(
+                            [self.passage(r) for r in text_rows], role="document"
                         )
-                        for r in rows
-                    ]
+                        for r, vec in zip(text_rows, vecs, strict=True):
+                            encoded.append((MODEL_KEY, vec.astype("<f4").tobytes(), r["id"]))
+                    for r in img_rows:
+                        encoded.append(
+                            (MODEL_KEY, self.document(r, db).astype("<f4").tobytes(), r["id"])
+                        )
                 with book.connect(write=True) as db:
                     for key, value, uid in encoded:
                         count += db.execute(

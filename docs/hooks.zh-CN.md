@@ -13,7 +13,17 @@ uv tool install elephas-mcp
 claude mcp add elephas -- elephas-mcp
 ```
 
-2. 将 [`integrations/claude-code/settings.json`](../integrations/claude-code/settings.json) 合并进项目根目录 `.claude/settings.json` 或全局 `~/.claude/settings.json`：
+2. 一行自动安装并自检（写前自动备份原有 `settings.json`、保留你已有的全部 Hooks 与权限、支持 `--uninstall` 无痕卸载）：
+
+```sh
+# 项目级（.claude/settings.json），加 --global 写入 ~/.claude/settings.json
+elephas install claude-code --guide
+
+# 一键自检数据库、Hook 配置与全闭环演练（~14 ms）
+elephas hook doctor
+```
+
+也可以手动合并 [`integrations/claude-code/settings.json`](../integrations/claude-code/settings.json)：
 
 ```json
 {
@@ -31,7 +41,7 @@ claude mcp add elephas -- elephas-mcp
     ],
     "SessionStart": [
       {
-        "matcher": "compact",
+        "matcher": "compact|resume",
         "hooks": [
           {
             "type": "command",
@@ -65,7 +75,7 @@ claude mcp add elephas -- elephas-mcp
 
 ## Codex / Antigravity / 本地 Qwen 接入
 
-Codex 一行命令接入（或直接复制 [`integrations/codex/config.toml`](../integrations/codex/config.toml)）：
+Codex 支持一键安装（`elephas install codex --guide`，可用 `--uninstall` 无痕撤销）或 `codex mcp add`；同时提供 Cursor（`integrations/cursor/mcp.json`）与 Hermes（`integrations/hermes/README.md`）配置配方：
 
 ```sh
 codex mcp add elephas -- uvx elephas-mcp

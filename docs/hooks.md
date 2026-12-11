@@ -13,7 +13,17 @@ uv tool install elephas-mcp
 claude mcp add elephas -- elephas-mcp
 ```
 
-2. Merge [`integrations/claude-code/settings.json`](../integrations/claude-code/settings.json) into `.claude/settings.json` (per project) or `~/.claude/settings.json` (global):
+2. Install hooks automatically with one safe, idempotent command (backs up existing `settings.json`, preserves all existing hooks/permissions, reversible via `--uninstall`):
+
+```sh
+# Project-scoped (.claude/settings.json) — add --global for ~/.claude/settings.json
+elephas install claude-code --guide
+
+# Verify SQLite schema, hook installation, and full end-to-end drift rescue (<20 ms)
+elephas hook doctor
+```
+
+Or merge [`integrations/claude-code/settings.json`](../integrations/claude-code/settings.json) manually:
 
 ```json
 {
@@ -31,7 +41,7 @@ claude mcp add elephas -- elephas-mcp
     ],
     "SessionStart": [
       {
-        "matcher": "compact",
+        "matcher": "compact|resume",
         "hooks": [
           {
             "type": "command",
@@ -65,7 +75,7 @@ claude mcp add elephas -- elephas-mcp
 
 ## Codex / Antigravity / Local Qwen Setup
 
-For Codex, add Elephas in one command (or copy [`integrations/codex/config.toml`](../integrations/codex/config.toml)):
+For Codex, install in one command (`elephas install codex --guide`, reversible via `--uninstall`), run `codex mcp add`, or copy [`integrations/codex/config.toml`](../integrations/codex/config.toml). Ready-to-drop recipes for Cursor (`integrations/cursor/mcp.json`) and Hermes (`integrations/hermes/README.md`) are also included:
 
 ```sh
 codex mcp add elephas -- uvx elephas-mcp

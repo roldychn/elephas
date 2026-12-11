@@ -2,9 +2,18 @@ import argparse
 import json
 import os
 import sys
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as pkg_version
 from pathlib import Path
 
 from .store import Notebook, iso
+
+
+def _version() -> str:
+    try:
+        return pkg_version("elephas-mcp")
+    except PackageNotFoundError:
+        return "0.5.0"
 
 
 def home():
@@ -17,6 +26,11 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         prog="elephas",
         description="Keep decisions, source quotes and original images together.",
+    )
+    p.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {_version()}",
     )
     p.add_argument(
         "--db",
@@ -119,6 +133,28 @@ def main(argv=None):
     res_cmd.add_argument("--gpu", action="store_true")
     res_cmd.add_argument("--json", action="store_true")
     sub.add_parser("history").add_argument("id")
+    rev_cmd = sub.add_parser(
+        "revert",
+        help="non-destructively revert a head revision and restore its predecessor",
+    )
+    rev_cmd.add_argument("id")
+    rev_cmd.add_argument("--reason", default="")
+    rev_cmd.add_argument("--json", action="store_true")
+    exp_cmd = sub.add_parser(
+        "expand",
+        help="losslessly expand a spilled obs://<id> handle (full, sliced, or query-focused)",
+    )
+    exp_cmd.add_argument("obs_id")
+    exp_cmd.add_argument("--query", default="")
+    exp_cmd.add_argument("--offset", type=int, default=0)
+    exp_cmd.add_argument("--limit", type=int, default=4000)
+    exp_cmd.add_argument("--json", action="store_true")
+    con_cmd = sub.add_parser(
+        "consolidate",
+        help="CPU-only offline deduplication, conflict audit, and brief generation (dry-run by default)",
+    )
+    con_cmd.add_argument("--apply", action="store_true", help="apply consolidation changes (default is dry-run)")
+    con_cmd.add_argument("--json", action="store_true")
     export = sub.add_parser("original")
     export.add_argument("id")
     export.add_argument("file", type=Path)
@@ -129,13 +165,29 @@ def main(argv=None):
     ).add_argument("id")
     hook = sub.add_parser(
         "hook",
-        help="run Claude Code / agent lifecycle hooks (pre-compact, post-compact, post-tool)",
+        help="run Claude Code / agent lifecycle hooks (pre-compact, post-compact, post-tool, doctor)",
     )
-    hook.add_argument("event", choices=["pre-compact", "post-compact", "post-tool"])
+    hook.add_argument("event", choices=["pre-compact", "post-compact", "post-tool", "doctor"])
     hook.add_argument("--topic", help="explicit checkpoint/resume topic name")
     hook.add_argument("--budget", type=int, default=1400, help="token budget for post-compact brief")
     hook.add_argument("--threshold", type=int, default=4000, help="char threshold for post-tool obs:// spill")
     hook.add_argument("--scope", choices=["all", "owner"], default="all")
+    hook.add_argument("--settings", type=Path, help="explicit Claude Code settings.json path for doctor")
+    hook.add_argument("--json", action="store_true", help="JSON output (for hook doctor)")
+    inst = sub.add_parser(
+        "install",
+        help="safely install or uninstall Elephas hooks/MCP config for claude-code or codex",
+    )
+    inst.add_argument("target", choices=["claude-code", "codex"])
+    inst.add_argument("--project", type=Path, help="project directory (default: current directory)")
+    inst.add_argument("--global", dest="global_scope", action="store_true", help="write to user home config (~/.claude)")
+    inst.add_argument("--config", type=Path, help="explicit Codex config.toml path")
+    inst.add_argument("--budget", type=int, default=1400)
+    inst.add_argument("--threshold", type=int, default=4000)
+    inst.add_argument("--guide", action="store_true", help="also manage fenced Elephas rules block in CLAUDE.md / AGENTS.md")
+    inst.add_argument("--dry-run", action="store_true", help="preview changes without writing files")
+    inst.add_argument("--uninstall", action="store_true", help="remove Elephas-managed entries cleanly")
+    inst.add_argument("--json", action="store_true")
     sub.add_parser(
         "mcp", help="run agent tools over stdio (install the agent extra)"
     ).add_argument("--gpu", action="store_true")
@@ -286,6 +338,21 @@ def run(a):
         print(row["id"])
     elif a.cmd == "history":
         print(json.dumps(book.history(a.id), ensure_ascii=False, indent=2))
+    elif a.cmd == "revert":
+        out = book.revert(a.id, reason=a.reason)
+        if a.json:
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+        else:
+            restored = out.get("restored") or {}
+            print(f"Reverted {a.id} -> restored {restored.get('id', '?')}: {restored.get('quote', '')}")
+    elif a.cmd == "expand":
+        out = book.expand_observation(a.obs_id, query=a.query, offset=a.offset, limit=a.limit)
+        print(json.dumps(out, ensure_ascii=False, indent=2) if a.json else out["content"])
+    elif a.cmd == "consolidate":
+        from .consolidate import consolidate
+
+        report = consolidate(book, dry_run=not a.apply)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
     elif a.cmd == "original":
         _, data = book.asset(a.id)
         with a.file.open("xb") as stream:
@@ -294,7 +361,58 @@ def run(a):
         print(f"Indexed {engine.sync(book)} memories")
     elif a.cmd == "forget-chain":
         book.forget(a.id)
+    elif a.cmd == "install":
+        from .install import install_claude_code, install_codex
+
+        if a.target == "claude-code":
+            res = install_claude_code(
+                project_dir=a.project,
+                global_scope=a.global_scope,
+                db_path=a.db,
+                budget=a.budget,
+                threshold=a.threshold,
+                guide=a.guide,
+                dry_run=a.dry_run,
+                uninstall=a.uninstall,
+            )
+        else:
+            res = install_codex(
+                config_path=a.config,
+                project_dir=a.project,
+                db_path=a.db,
+                guide=a.guide,
+                dry_run=a.dry_run,
+                uninstall=a.uninstall,
+            )
+        if a.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            target_path = res.get("settings_path") or res.get("config_path")
+            verb = "Would update" if a.dry_run else ("Updated" if res["changed"] else "Already up to date")
+            print(f"{verb} ({res['target']} {res['action']}): {target_path}")
+            if res.get("backup"):
+                print(f"  backup: {res['backup']}")
+            if res.get("guide"):
+                print(f"  guide:  {res['guide']['path']} (changed={res['guide']['changed']})")
+            if res.get("target") == "claude-code" and res.get("action") == "install":
+                if not res.get("cli_on_path"):
+                    print("  note:   `elephas` is not on PATH yet — run `uv tool install elephas-mcp` so hooks execute.")
+                if a.db is not None:
+                    print(f"  mcp:    keep MCP on the same DB: {res['mcp_match_command']}")
     elif a.cmd == "hook":
+        if a.event == "doctor":
+            from .install import hook_doctor
+
+            report = hook_doctor(book, settings_path=a.settings)
+            if a.json:
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+            else:
+                for chk in report["checks"]:
+                    badge = "PASS" if chk["ok"] else "WARN"
+                    print(f"[{badge}] {chk['name']}: {chk['detail']}")
+            if not report["ok"]:
+                raise SystemExit(1)
+            return
         from .hooks import run_hook_cli
 
         stdin_text = "" if sys.stdin.isatty() else sys.stdin.read()
@@ -320,10 +438,10 @@ def main_mcp(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
     known = {
         "doctor", "demo", "serve", "remember", "revise", "from-turn",
-        "recall", "pack", "checkpoint", "resume", "history", "original",
-        "index", "forget-chain", "hook", "mcp",
+        "recall", "pack", "checkpoint", "resume", "history", "revert", "expand", "consolidate", "original",
+        "index", "forget-chain", "hook", "install", "mcp",
     }
-    if raw and raw[0] in known:
+    if raw and (raw[0] in known or raw[0] == "--version"):
         return main(raw)
     root_args = []
     mcp_args = []

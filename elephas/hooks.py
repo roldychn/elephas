@@ -7,7 +7,8 @@ Implements three standard stdin-JSON -> stdout hooks backed by an Elephas SQLite
                  compaction summary against verified memory and injects a budgeted
                  `hookSpecificOutput.additionalContext` brief.
   - post-tool    (Claude Code `PostToolUse`): spills bulky tool outputs verbatim into
-                 Elephas as lossless `obs://<id>` handles and returns a compact pointer.
+                 Elephas as lossless `obs://<id>` handles, surfaces up to 3 high-signal
+                 error/status/file lines inline, and returns a compact pointer.
 """
 
 from __future__ import annotations
@@ -21,6 +22,21 @@ from .context_pack import build_resume_pack
 
 ELEPHAS_TOOL_PREFIXES = ("mcp__elephas__", "elephas_")
 COMPACT_MARKERS = ("summary", "compacted", "conversation summary", "previous conversation")
+SYSTEM_NOISE_PREFIXES = (
+    "<system-reminder>",
+    "<command-message>",
+    "<command-name>",
+    "<local-command-",
+    "<environment_context>",
+    "<heartbeat>",
+    "<automation",
+    "# AGENTS.md",
+)
+SIGNAL_LINE_RE = re.compile(
+    r"(?:\b(?:error|fatal|exception|traceback|failed|failure|panic|denied|timeout|assert(?:ion)?error|exit\s+code\s+[1-9]\d*|status\s+[45]\d\d)\b"
+    r"|[\w./-]+\.(?:py|ts|tsx|js|go|rs|java|c|cpp|h|yaml|yml|json|toml):\d+)",
+    re.IGNORECASE,
+)
 
 
 def parse_hook_stdin(raw: str) -> dict:
@@ -46,7 +62,7 @@ def _infer_topic(payload: dict, explicit_topic: str | None = None) -> str:
     return f"session-{sid[:8]}" if sid else "session"
 
 
-def _flatten_content(value) -> str:
+def _flatten_content(value, *, skip_tool_blocks: bool = False) -> str:
     if value is None:
         return ""
     if isinstance(value, str):
@@ -57,11 +73,14 @@ def _flatten_content(value) -> str:
             if isinstance(item, str):
                 parts.append(item)
             elif isinstance(item, dict):
+                btype = str(item.get("type") or "").lower()
+                if skip_tool_blocks and btype in {"tool_use", "tool_result", "thinking"}:
+                    continue
                 txt = item.get("text") or item.get("content") or item.get("stdout") or ""
                 if isinstance(txt, str) and txt.strip():
                     parts.append(txt)
                 elif txt:
-                    parts.append(_flatten_content(txt))
+                    parts.append(_flatten_content(txt, skip_tool_blocks=skip_tool_blocks))
         return "\n".join(p for p in parts if p)
     if isinstance(value, dict):
         for key in ("stdout", "output", "content", "text", "result"):
@@ -75,8 +94,37 @@ def _flatten_content(value) -> str:
     return str(value)
 
 
-def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 80) -> dict:
-    """Best-effort, read-only tail scan of a JSONL session transcript."""
+def _is_system_noise(text: str) -> bool:
+    stripped = text.lstrip()
+    return any(stripped.startswith(prefix) for prefix in SYSTEM_NOISE_PREFIXES)
+
+
+def _extract_signal_lines(text: str, *, max_lines: int = 3, max_chars: int = 260) -> list[str]:
+    """Extract up to 3 concise high-signal error/status/file lines from a bulky tool output."""
+    highlights = []
+    seen = set()
+    used = 0
+    for raw_line in text.splitlines():
+        line = " ".join(raw_line.split()).strip()
+        if not line or len(line) < 6:
+            continue
+        if SIGNAL_LINE_RE.search(line):
+            clipped = line[:110].rstrip()
+            key = clipped.casefold()
+            if key in seen:
+                continue
+            if highlights and used + len(clipped) > max_chars:
+                break
+            seen.add(key)
+            highlights.append(clipped)
+            used += len(clipped)
+            if len(highlights) >= max_lines:
+                break
+    return highlights
+
+
+def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 120) -> dict:
+    """Best-effort, read-only tail scan of Claude Code or Codex JSONL transcripts."""
     hints = {"last_user": "", "last_summary": ""}
     if not transcript_path:
         return hints
@@ -102,18 +150,20 @@ def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 80) -> 
         rec_type = str(rec.get("type") or "").lower()
         msg = rec.get("message") if isinstance(rec.get("message"), dict) else rec
         role = str(msg.get("role") or rec.get("role") or "").lower()
-        text = _flatten_content(msg.get("content") if "content" in msg else rec.get("summary") or rec.get("text")).strip()
-        if not text:
+        raw_content = msg.get("content") if "content" in msg else (rec.get("summary") or rec.get("text"))
+        text = _flatten_content(raw_content, skip_tool_blocks=True).strip()
+        if not text or _is_system_noise(text):
             continue
 
         if not hints["last_summary"] and (
             rec_type in {"summary", "compact_summary", "compaction"}
             or rec.get("isCompactSummary")
-            or any(m in text[:160].lower() for m in COMPACT_MARKERS)
+            or any(m in text[:180].lower() for m in COMPACT_MARKERS)
         ):
             hints["last_summary"] = text[:4000]
+            continue
 
-        if not hints["last_user"] and role == "user" and not text.startswith("<"):
+        if not hints["last_user"] and role == "user" and not rec.get("isMeta"):
             hints["last_user"] = re.sub(r"\s+", " ", text)[:400]
 
         if hints["last_user"] and hints["last_summary"]:
@@ -267,12 +317,18 @@ def handle_post_tool(
 
     obs_id = spilled["handle"]
     line_count = text.count("\n") + 1
-    msg = (
+    signals = _extract_signal_lines(text)
+    parts = [
         f"[Elephas Observation Archived] `{tool_name}` returned {spilled['original_chars']} chars "
-        f"({line_count} lines), stored losslessly as `{obs_id}`.\n"
-        f"After compaction or truncation, call `expand_observation(\"{obs_id}\", query=\"...\")` "
-        f"to recover exact verbatim lines without re-running the tool."
+        f"({line_count} lines), stored losslessly as `{obs_id}`."
+    ]
+    if signals:
+        parts.append("Key signals: " + " | ".join(signals))
+    parts.append(
+        f'Call `expand_observation("{obs_id}", query="...")` anytime (including after /compact) '
+        "to recover exact verbatim lines without re-running the tool."
     )
+    msg = "\n".join(parts)
     output = {
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",
@@ -282,6 +338,7 @@ def handle_post_tool(
     return {
         "spilled": True,
         "obs_id": obs_id,
+        "signals": signals,
         "record": spilled,
         "output": output,
         "stdout": json.dumps(output, ensure_ascii=False),

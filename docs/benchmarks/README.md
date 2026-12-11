@@ -1,0 +1,84 @@
+# Public Academic Benchmarks & Independent Judge Audit (v0.5.0)
+
+All raw machine outputs in this folder are produced by runnable scripts in [`examples/`](../../examples/) on real shipping hardware (`NVIDIA RTX PRO 6000 Blackwell Workstation Edition` running `qwen38-flash-next` with `--disable-thinking`, paired with `NVIDIA DGX Spark GB10` running `Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-BF16` for Tier-2 GPU rows).
+
+Raw JSON artifacts:
+- [`longmemeval-s-results.json`](longmemeval-s-results.json) — Official LongMemEval-S (`n=100`, ~48 real sessions/question, ~108.9k avg prompt tokens, 5 regimes)
+- [`locomo-results.json`](locomo-results.json) — Official LoCoMo ACL 2024 (`n=200`, all 10 conversations, 5 categories incl. Adversarial OOD, 5 regimes)
+- [`judge-audit.json`](judge-audit.json) — Blind cross-family judge audit (`119/120 = 99.2%`, Cohen's κ = `0.9831`)
+
+---
+
+## 1. Official LongMemEval-S (`n=100`, ~108.9k avg tokens, zero synthetic pooling)
+
+Dataset: [`xiaowu0162/longmemeval-cleaned`](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (`longmemeval_s_cleaned.json`, `seed=42`, stratified across all 6 official categories: `knowledge-update` 25, `temporal-reasoning` 25, `multi-session` 20, `single-session-user` 15, `single-session-preference` 8, `single-session-assistant` 7; mean **48.0 real sessions / 108,857 tokens** per question).
+
+| Regime (`n=100`, official ~48 sessions/Q) | Overall | Knowledge Upd (25) | Temporal (25) | Multi-Sess (20) | Single User (15) | Pref (8) | Single Asst (7) | Exact Match | Avg Prompt Tokens | Median LLM | Retrieval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `windowed_8k` (8k small-model ceiling) | **19.0%** (19/100) | 24.0% | 28.0% | 10.0% | 13.3% | 12.5% | 14.3% | 10.0% | 6,235 | 718 ms | — |
+| `naive_top3_rag` (flat FTS5 top-3) | **71.0%** (71/100) | 80.0% | 60.0% | 40.0% | **100.0%** | 75.0% | **100.0%** | 47.0% | **1,085** | **424 ms** | 2.4 ms |
+| `elephas_gb10_nvfp4` (Tier-2 GB10, 3-pair chunks, strict `-3.68`) | **71.0%** (71/100) | 72.0% | **76.0%** | 45.0% | **100.0%** | 37.5% | **100.0%** | 48.0% | 1,561 (**-98.6%**) | 459 ms (**15.6×**) | 6,177 ms\* |
+| **`elephas_cpu` (Tier-0, 0 GiB VRAM, 1-pair chunks, BM25-RRF)** | **76.0%** (76/100) | **88.0%** | 72.0% | 45.0% | **100.0%** | 75.0% | 85.7% | 48.0% | **2,227 (-98.0%)** | **560 ms (12.8×)** | **6.9 ms** |
+| `full_haystack` (109k full context ceiling) | **81.0%** (81/100) | 80.0% | **80.0%** | **60.0%** | **100.0%** | **87.5%** | **100.0%** | 50.0% | 108,857 | 7,173 ms | — |
+
+\*Tier-2 GB10 retrieval latency on 109k LongMemEval-S was measured while another GPU tenant (`SANA-Video 2.5`, 57.7 GiB) shared the GB10 unified memory; warm idle GB10 query latency is `36.8 ms` (`docs/validation.md`).
+
+### Honest mechanism analysis (why Tier-0 CPU outscored Tier-2 GB10 on LongMemEval-S)
+- **What worked remarkably well**:
+  - Compared to an 8k small-model sliding window (`19.0%`), **`elephas_cpu` (`0 GiB VRAM`) achieves `4.0×` higher accuracy (`76.0%`) while using `64%` fewer tokens (`2,227` vs `6,235`)**.
+  - Compared to stuffing all 108,857 tokens (`81.0%`, `7.17 s/turn`), **`elephas_cpu` recovers 94% of full-context accuracy at `48.9×` fewer tokens and `12.8×` faster inference**, and actually **beats 109k full context on `knowledge-update` (`88.0%` vs `80.0%`)** by removing distractor noise around updated facts.
+- **Where Tier-2 GB10 lost points on LongMemEval-S (reported transparently)**:
+  - On LongMemEval-S, `elephas_gb10_nvfp4` matched `100%` on `single-session-user` & `single-session-assistant` and **beat CPU on `temporal-reasoning` (`76.0%` vs `72.0%`)** at `30%` fewer tokens (`1,561` vs `2,227`), **but dropped on `single-session-preference` (`3/8` vs `6/8`) and `knowledge-update` (`18/25` vs `22/25`)**.
+  - Root cause: (1) to keep 9,256-chunk indexing under 12 minutes, `gb10-extract` used coarser `--gb10-group-pairs 3` chunks (truncating long 3-pair blocks at 3,000 chars vs 1-pair chunks in `elephas_cpu`), and (2) Elephas's strict OOD calibration gate (`min_rerank_logit=-3.68`) intentionally prunes indirect/vague preference cues that lack literal overlap with open-ended recommendation prompts ("any suggestions for my commute?").
+  - Conversely, on **LoCoMo** below—where CPU and GB10 used **identical 2-turn chunking**—Tier-2 GB10 beat Tier-0 CPU by **`+7.0 pp`** (`62.5%` vs `55.5%`) across every factual category.
+
+---
+
+## 2. Official LoCoMo (ACL 2024 Snap Research, `n=200`, identical chunking across tiers)
+
+Dataset: [`snap-research/locomo`](https://github.com/snap-research/locomo) (`locomo10.json`, `seed=42`, 40 questions × 5 official categories across all 10 multi-session conversations; mean **21,723 prompt tokens**). Both `elephas_cpu` and `elephas_gb10_nvfp4` indexed identical 2-turn chunks.
+
+| Regime (`n=200`, all 5 categories) | Overall | Single-Hop (40) | Temporal (40) | Multi-Hop (40) | Open-Domain (40) | Adversarial OOD (40) | Mean F1 (Cat 1–4) | Avg Tokens | Median LLM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `windowed_8k` (8k small-model ceiling) | **41.0%** (82/200) | 45.0% | 27.5% | 12.5% | 25.0% | **95.0%** | 0.0929 | 6,993 | 539 ms |
+| `naive_top3_rag` (flat FTS5 top-3) | **48.0%** (96/200) | 65.0% | 55.0% | 15.0% | 17.5% | 87.5% | 0.1349 | **455** | **236 ms** |
+| **`elephas_cpu` (Tier-0, 0 GiB VRAM)** | **55.5%** (111/200) | 72.5% | 55.0% | 25.0% | 30.0% | **95.0%** | 0.1393 | **1,054 (-95.1%)** | **296 ms (2.4×)** |
+| **`elephas_gb10_nvfp4` (Tier-2 DGX Spark GB10)** | **62.5%** (125/200) | **80.0%** | **70.0%** | **35.0%** | **37.5%** | 90.0% | **0.1770** | **1,068 (-95.1%)** | **296 ms (2.4×)** |
+| `full_haystack` (22k full context ceiling) | **69.0%** (138/200) | 90.0% | 70.0% | 52.5% | 40.0% | 92.5% | 0.1863 | 21,723 | 724 ms |
+
+### Key takeaways & honest boundaries on LoCoMo
+- **Clean monotonic tier progression**: `windowed_8k` (`41.0%`) → `naive_top3_rag` (`48.0%`) → **`elephas_cpu` (`55.5%`, `+7.5 pp` over RAG)** → **`elephas_gb10_nvfp4` (`62.5%`, `+14.5 pp` over RAG, `+7.0 pp` over CPU, `95%` of full-context Token-F1 at `20.3×` fewer tokens!)**.
+- **Where full 22k context still leads**: on casual conversational `multi-hop` questions (`52.5%` vs `35.0%`) that depend on pronoun chains spread across 5+ social turns ("How many tournaments has Nate joined?"), single-pass retrieval still misses unlinked implicit mentions when the entire 22k dialogue already fits easily in a frontier window. Elephas's strongest advantage appears when context exceeds small-model windows (`8k`), triggers lossy `/compact` cycles, or grows past `100k+` tokens.
+
+---
+
+## 3. Eliminating Self-Judge Bias: Blind Cross-Family Judge Audit
+
+Because `qwen38-flash-next` served as both responder and primary semantic judge on non-exact answers, we ran a **stratified blind cross-family audit** ([`judge-audit.json`](judge-audit.json), [`scripts/audit_predictions.py`](../../scripts/audit_predictions.py)):
+
+1. **Deterministic grading first**: `48.3%` (`193/400`) of LongMemEval-S answers and `39.5%` (`316/800`) of LoCoMo answers (all 160 adversarial questions + 156 exact normalized matches) required **zero LLM judging**.
+2. **Blind cross-family audit of LLM-judged items**: we randomly sampled **120 non-exact LLM-judged items** (15 per regime × 4 regimes × 2 datasets, `seed=42`), stripped both `regime` and `primary_judge`, and graded every item blindly with a separate frontier model family (**Gemini**):
+   - **LoCoMo (`n=60` blind)**: **`59/60` agree (`98.3%`), Cohen's κ = `0.9645`**
+   - **LongMemEval-S (`n=60` blind)**: **`60/60` agree (`100.0%`), Cohen's κ = `1.0000`**
+   - **Combined (`n=120` blind)**: **`119/120` agree (`99.2%`), Cohen's κ = `0.9831`**
+   - **Zero pro-Elephas bias**: `0/60` disagreements across all `elephas_cpu` and `elephas_gb10_nvfp4` samples; the single disagreement in 120 blind samples was `qwen38-flash-next` grading `full_haystack` more leniently on a partial multi-hop answer.
+
+---
+
+## Reproduce Locally
+
+```sh
+# 1. Official LongMemEval-S (Tier-0 CPU, 0 VRAM, any OpenAI-compatible endpoint)
+python examples/check_longmemeval.py \
+  --base-url http://127.0.0.1:18080/v1 --model <model> --disable-thinking \
+  --limit 100 --seed 42 --regimes full_haystack,naive_top3_rag,elephas_cpu
+
+# 2. Official LoCoMo ACL 2024 (Tier-0 CPU, 0 VRAM)
+python examples/check_locomo.py \
+  --base-url http://127.0.0.1:18080/v1 --model <model> --disable-thinking \
+  --limit 200 --seed 42
+
+# 3. Optional Tier-2 Blackwell GB10 NVFP4 extraction (on DGX Spark / Blackwell GPU)
+python examples/check_locomo.py --mode gb10-extract --limit 200 --seed 42 --gb10-out /tmp/locomo_gb10.json
+python examples/check_longmemeval.py --mode gb10-extract --limit 100 --seed 42 --gb10-out /tmp/lme_gb10.json
+```
