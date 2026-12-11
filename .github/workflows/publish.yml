@@ -9,6 +9,10 @@ on:
         description: "Also publish server.json to the official MCP Registry"
         type: boolean
         default: true
+      attestations:
+        description: "Upload Sigstore digital attestations (set false during Sigstore Rekor outages)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -43,6 +47,8 @@ jobs:
           path: dist/
       - name: Publish elephas-mcp to PyPI via Trusted Publishing (OIDC)
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: ${{ github.event_name == 'release' || inputs.attestations }}
 
   publish-mcp-registry:
     needs: publish-pypi
