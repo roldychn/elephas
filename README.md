@@ -13,7 +13,7 @@
 
 **Stop `/compact` from silently erasing your project rules — and stop paying a 100k-token prefill tax.**
 
-Elephas is an open-source, calibrated, anti-compaction local multimodal memory server over MCP (`uvx elephas-mcp`) with one-line Claude Code & Codex hooks. Runs **0-VRAM on any laptop** (pure SQLite FTS5 + BM25-RRF) and scales to **NVIDIA Blackwell NVFP4 (DGX Spark GB10)**.
+Elephas is an open-source, calibrated, anti-compaction local SQLite + multimodal memory server over standard **MCP** (`uvx elephas-mcp`) for **Cursor, Codex, Claude Code, Windsurf, Cline, Hermes, and local LLMs (Qwen / Ollama / vLLM)** — with optional one-line lifecycle hooks. Runs **0-VRAM on any laptop** (pure SQLite FTS5 + BM25-RRF) and scales to **2.6 GiB NVIDIA Blackwell Dual-NVFP4 (DGX Spark GB10)**.
 
 ![Live Elephas Anti-Compaction Rescue Demo](https://raw.githubusercontent.com/roldychn/elephas/main/docs/demo-compaction-rescue.webp)
 
@@ -22,7 +22,7 @@ Elephas is an open-source, calibrated, anti-compaction local multimodal memory s
 ## 30-Second Quickstart (0 GiB VRAM, No Repo Clone Needed)
 
 ```sh
-# 1. Connect Elephas over MCP (zero install via uvx, works in Claude Code & Codex)
+# 1. Universal MCP server (zero install via uvx — works in Cursor, Windsurf, Cline, Codex, Claude Code)
 claude mcp add elephas -- uvx elephas-mcp
 codex mcp add elephas -- uvx elephas-mcp
 
@@ -37,7 +37,7 @@ elephas hook doctor
 Want to inspect saved quotes, revision chains, and byte-identical images in a local browser first? Run `elephas demo` and open `http://127.0.0.1:7341`.
 
 ### Pick your track
-- **Claude Code / Codex / Cursor users** → [Zero-Friction Lifecycle Hooks](https://github.com/roldychn/elephas/blob/main/docs/hooks.md) (`PreCompact` auto-checkpoint, `SessionStart[compact]` auto-audit & inline drift repair, `PostToolUse` automatic `obs://` lossless spill with error-line highlights, plus [`integrations/`](https://github.com/roldychn/elephas/tree/main/integrations/)).
+- **Any MCP coding agent (Cursor / Codex / Claude Code / Windsurf / Cline / Hermes)** → [Zero-Friction Lifecycle Hooks](https://github.com/roldychn/elephas/blob/main/docs/hooks.md) (`PreCompact` auto-checkpoint, `SessionStart[compact]` auto-audit & inline drift repair, `PostToolUse` automatic `obs://` lossless spill with error-line highlights, plus [`integrations/`](https://github.com/roldychn/elephas/tree/main/integrations/)).
 - **8k–16k local small models & 0-VRAM laptops** → Tier-0 pure SQLite FTS5 + multi-facet BM25-RRF (`0 GiB VRAM`, `~7 ms` retrieval) lifts official 109k LongMemEval-S accuracy **`4.0×`** over an 8k window (`19.0% → 76.0%`) while using **`64%` fewer tokens**.
 - **DGX Spark GB10 / RTX Blackwell users** → Tier-2 runs **Dual-NVFP4** (`Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-NVFP4`, **`~2.6 GiB`**, zero `trust_remote_code`) for **`+7.5 pp`** semantic gain over CPU on LoCoMo (`+15.0 pp` over naive RAG), `12/12` OOD clean abstention (`31.2 ms`), and pixel-level image recall while leaving 100% of workstation VRAM for your local LLM ([Blackwell setup](https://github.com/roldychn/elephas/blob/main/docs/blackwell.md)).
 

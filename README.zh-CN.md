@@ -12,7 +12,7 @@
 
 **别再让 `/compact` 悄悄删掉你的工程红线，也别再为 100k+ 全量上下文白交延迟与 Token 税。**
 
-Elephas 是一个开源、可校准、抗压缩失真的本地图文记忆 MCP 服务（`uvx elephas-mcp`），自带一行安装的 Claude Code / Codex Hooks。**纯 CPU 0 显存笔记本开箱即用**（SQLite FTS5 + BM25-RRF），并可无缝扩展到 **NVIDIA Blackwell NVFP4（DGX Spark GB10）**。
+Elephas 是一个开源、可校准、抗压缩失真的本地 SQLite 图文记忆层，基于标准 **MCP 协议**（`uvx elephas-mcp`）通用适配 **Cursor、Codex、Claude Code、Windsurf、Cline、Hermes 及本地大模型（Qwen / Ollama / vLLM）**，并附带可选的一行自动防失忆 Hooks。**纯 CPU 0 显存笔记本开箱即用**（SQLite FTS5 + BM25-RRF），并可无缝扩展到 **2.6 GiB NVIDIA Blackwell 原生双 NVFP4（DGX Spark GB10）**。
 
 ![Elephas 抗压缩救场实时分屏演示](https://raw.githubusercontent.com/roldychn/elephas/main/docs/demo-compaction-rescue.webp)
 
@@ -36,7 +36,7 @@ elephas hook doctor
 想先在浏览器里体验原文凭据、修订链和原图找回？运行 `elephas demo` 打开 `http://127.0.0.1:7341` 即可。
 
 ### 按场景选最短路径
-- **Claude Code / Codex / Cursor 用户** → [零摩擦生命周期 Hooks](docs/hooks.zh-CN.md)（`PreCompact` 自动存快照、`SessionStart[compact]` 自动审计并内联修复漂移、`PostToolUse` 大日志自动无损外置为 `obs://` 并提炼报错前瞻，另附 [`integrations/`](integrations/) 全套模板）。
+- **任意 MCP 编程 Agent（Cursor / Codex / Claude Code / Windsurf / Cline / Hermes）** → [零摩擦生命周期 Hooks](docs/hooks.zh-CN.md)（`PreCompact` 自动存快照、`SessionStart[compact]` 自动审计并内联修复漂移、`PostToolUse` 大日志自动无损外置为 `obs://` 并提炼报错前瞻，另附 [`integrations/`](integrations/) 全套模板）。
 - **8k–16k 本地小模型 & 0 显存电脑** → Tier-0 纯 SQLite FTS5 + 多子面 BM25-RRF（`0 GiB 显存`、检索 `~7 ms`），在官方 109k `LongMemEval-S` 上比 8k 滑动窗口准确率提升 **`4.0×`**（`19.0% → 76.0%`），Token 反而再省 **`64%`**。
 - **DGX Spark GB10 / RTX Blackwell 用户** → Tier-2 运行**双 NVFP4**（`Nemotron-3.5-Embed-1B-NVFP4` + `Nemotron-3.5-Rerank-1B-NVFP4`，实测仅 **`~2.6 GiB`** 显存、免 `trust_remote_code`），在 `LoCoMo` 上比纯 CPU 再涨 **`+7.5 个百分点`**（比普通 RAG 高 **`+15.0 个百分点`**），支持 `12/12` OOD 干净拒答（`31.2 ms`）与像素级搜图，且把工作站 100% 显存留给本地 LLM（[Blackwell 部署](docs/blackwell.zh-CN.md)）。
 
