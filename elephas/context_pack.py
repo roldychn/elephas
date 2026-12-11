@@ -169,6 +169,7 @@ def build_context_pack(
     include_pinned=True,
     include_revision_diffs=True,
     allow_low_confidence=False,
+    view="full",
 ):
     """Assemble a token-budgeted, revision-resolved working set for long-context tasks."""
     if not isinstance(query, str) or not query.strip():
@@ -222,7 +223,7 @@ def build_context_pack(
     def attach_diff(item):
         entry = dict(item)
         entry["matched_facets"] = matched_facets.get(item["id"], [])
-        if include_revision_diffs and item.get("parent"):
+        if include_revision_diffs and (item.get("parent") or item.get("reverted_child")):
             chain = book.history(item["id"])
             prior = [
                 {
@@ -230,9 +231,10 @@ def build_context_pack(
                     "recorded_at": r["recorded_at"],
                     "quote": r["quote"],
                     "source": r["source"],
+                    "status": r.get("status", "superseded"),
                 }
                 for r in chain
-                if r["id"] != item["id"] and r["at"] < item["at"]
+                if r["id"] != item["id"] and (r["at"] < item["at"] or r.get("status") == "reverted")
             ]
             if prior:
                 entry["superseded_quotes"] = prior
@@ -275,8 +277,15 @@ def build_context_pack(
     else:
         confidence = "none"
 
+    if view == "compact":
+        for item in evidence + pinned_only:
+            full_q = item.get("quote", "")
+            item["full_chars"] = len(full_q)
+            item["evidence_handle"] = f"ev://{item['id']}"
+            if len(full_q) > 160:
+                item["quote"] = full_q[:157].rstrip() + "..."
     rendered = _format_working_set(evidence, pinned_only, abstained, facets)
-    return {
+    out = {
         "query": query,
         "facets": facets,
         "scope": scope,
@@ -291,6 +300,10 @@ def build_context_pack(
         ),
         "working_set": rendered,
     }
+    if view == "compact":
+        out["disclosure_level"] = "L0_compact"
+        out["drilldown_hint"] = "Call fetch_evidence([ev://...]) to inspect verbatim notes and history."
+    return out
 
 
 def audit_summary(
@@ -340,7 +353,7 @@ def audit_summary(
         # Check superseded revisions for stale literal regression
         stale_hits = []
         superseded = item.get("superseded_quotes")
-        if superseded is None and item.get("parent"):
+        if superseded is None and (item.get("parent") or item.get("reverted_child")):
             chain = book.history(item["id"])
             superseded = [
                 {
@@ -348,9 +361,10 @@ def audit_summary(
                     "recorded_at": r["recorded_at"],
                     "quote": r["quote"],
                     "source": r["source"],
+                    "status": r.get("status", "superseded"),
                 }
                 for r in chain
-                if r["id"] != item["id"] and r["at"] < item["at"]
+                if r["id"] != item["id"] and (r["at"] < item["at"] or r.get("status") == "reverted")
             ]
         cur_struct_set = {m.casefold() for m in struct}
         for old in superseded or []:
@@ -523,4 +537,63 @@ def build_resume_pack(
         "image_receipts": image_refs,
         "estimated_tokens": estimate_tokens(brief),
         "resume_brief": brief,
+    }
+
+
+
+def fold_observations(
+    book,
+    messages,
+    *,
+    scope="owner",
+    keep_recent_turns=4,
+    threshold_chars=800,
+    session_id="session",
+    extra_pinned=None,
+):
+    """Apply Observation Masking + Compaction-Proof Pinned Prefix over a message list (CPU-only)."""
+    pins = [row["quote"] for row in book.pinned_current(scope=scope, limit=20)]
+    for p in extra_pinned or []:
+        if p not in pins:
+            pins.append(p)
+
+    sys_parts = [
+        "Follow all Pinned Hard Constraints verbatim; they override folded or summarized history."
+    ]
+    if pins:
+        sys_parts.append(
+            "## Pinned Hard Constraints\n" + "\n".join(f"- [PIN #{i}] {p}" for i, p in enumerate(pins, 1))
+        )
+    folded = [{"role": "system", "content": "\n\n".join(sys_parts)}]
+    non_sys = [m for m in messages if m.get("role") != "system"]
+    cutoff = max(0, len(non_sys) - max(0, int(keep_recent_turns)))
+    spilled = []
+
+    for idx, msg in enumerate(non_sys):
+        role = msg.get("role", "user")
+        content = str(msg.get("content", ""))
+        is_old = idx < cutoff
+        is_obs = role == "tool" or bool(msg.get("is_observation"))
+        if is_old and is_obs and len(content) > threshold_chars:
+            res = book.spill_observation(
+                content,
+                tool_name=str(msg.get("tool_name") or role),
+                session_id=session_id,
+                threshold_chars=threshold_chars,
+                metadata=msg.get("metadata") or {},
+            )
+            if res.get("spilled"):
+                spilled.append(res["handle"])
+                folded.append({"role": "user" if role == "tool" else role, "content": res["stub"]})
+                continue
+        folded.append({"role": "user" if role == "tool" else role, "content": content})
+
+    before_toks = estimate_tokens("".join(str(m.get("content", "")) for m in messages))
+    after_toks = estimate_tokens("".join(str(m.get("content", "")) for m in folded))
+    return folded, {
+        "spilled_count": len(spilled),
+        "spilled_handles": spilled,
+        "tokens_before_est": before_toks,
+        "tokens_after_est": after_toks,
+        "token_savings_pct": round((1.0 - after_toks / max(1, before_toks)) * 100.0, 1),
     }

@@ -16,7 +16,13 @@ Agent workflows today are squeezed between three flawed defaults:
 
 **Elephas treats prose compaction and verbatim external memory as complements**: let the host compact conversational narrative freely, while pinning immutable truths (verbatim quotes, revision chains, standing `pinned` rules, rejected dead-ends, and byte-identical originals) in a calibrated memory plane. Right after compaction, one `resume()` call audits the summary against source memory, catches regressions and silent drops, and packs only the verified delta inside a strict `token_budget`.
 
-Download the [Elephas v0.3.0 release](https://github.com/roldychn/elephas/releases/tag/v0.3.0) for packages, benchmarks and examples. Upgrading from an earlier package? Read the [upgrade notes](docs/upgrading.md).
+Download the [Elephas v0.4.0 release](https://github.com/roldychn/elephas/releases/tag/v0.4.0) for packages, benchmarks and examples.
+
+### New in v0.4.0 (0-VRAM CPU + Blackwell GPU)
+- **Explicit `revert` edges & multi-branch lineage (`revert_memory`)**: roll back experimental decisions (`A -> B -> revert(B) -> C`) without deleting history, restoring `A` as `reverted_active` and catching regressions to reverted branches in `audit_summary()`.
+- **Zero-LLM write-time symbolic conflict detection**: flags port/IP/database/framework divergence and polarity flips at write time via `contested_with` edges.
+- **Lossless Observation Masking (`spill_observation` / `expand_observation` / `fold_observations`)**: folds bulky tool outputs into 1–3 line `obs://` stubs while keeping `pinned` hard constraints compaction-proof (live local Qwen autonomously chose the exact handles and scored **8/8** vs **6/8** for naive 4-cycle compaction, cutting prompt tokens by **75.7%**).
+- **Progressive Disclosure L0/L1 (`view="compact"` + `fetch_evidence`) & CPU-only offline consolidation (`elephas/consolidate.py`)**: compact `ev://` handles and working briefs cut retrieval payloads by **62.7%** (and **97.7%** vs raw 112k-char distractor haystacks). Upgrading from an earlier package? Read the [upgrade notes](docs/upgrading.md).
 
 ## Measured on shipping hardware (v0.3.0, December 11, 2026)
 

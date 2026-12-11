@@ -20,6 +20,7 @@ def start(book, engine=None):
         source: str,
         replaces: str | None = None,
         pinned: bool | None = None,
+        check_conflicts: bool = True,
     ) -> dict:
         """Record a reusable owner decision, quoting their actual words. Pass the complete user message
         as message, a session/turn label as source, and the previous receipt for an explicit correction.
@@ -36,6 +37,7 @@ def start(book, engine=None):
             source=source,
             replaces=replaces,
             pinned=pinned,
+            check_conflicts=check_conflicts,
         )
 
     @mcp.tool()
@@ -70,6 +72,7 @@ def start(book, engine=None):
         include_pinned: bool = True,
         as_of: str | None = None,
         allow_low_confidence: bool = False,
+        view: str = "full",
     ) -> dict:
         """Assemble a compact, conflict-resolved working set for long-context tasks.
         Decomposes multi-constraint queries across facets, attaches explicit superseded-vs-current
@@ -84,6 +87,7 @@ def start(book, engine=None):
             token_budget=token_budget,
             include_pinned=include_pinned,
             allow_low_confidence=allow_low_confidence,
+            view=view,
         )
 
 
@@ -131,6 +135,38 @@ def start(book, engine=None):
             token_budget=token_budget,
             allow_low_confidence=allow_low_confidence,
         )
+
+    @mcp.tool()
+    def revert_memory(receipt: str, reason: str = "") -> dict:
+        """Explicitly revert a superseded/experimental head revision and restore its predecessor without deleting history."""
+        return book.revert(receipt, reason=reason)
+
+    @mcp.tool()
+    def fetch_evidence(receipts: list[str], include_history: bool = True) -> dict:
+        """L1 Progressive Disclosure: batch fetch full verbatim notes and revision history by receipt ID or ev://<id>."""
+        return book.fetch_evidence(receipts, include_history=include_history)
+
+    @mcp.tool()
+    def spill_observation(
+        content: str,
+        tool_name: str = "tool",
+        session_id: str = "",
+        threshold_chars: int = 1200,
+    ) -> dict:
+        """Losslessly spill bulky tool output into obs://<id> and receive a compact 1-3 line stub."""
+        return book.spill_observation(
+            content,
+            tool_name=tool_name,
+            session_id=session_id,
+            threshold_chars=threshold_chars,
+        )
+
+    @mcp.tool()
+    def expand_observation(
+        obs_id: str, query: str = "", offset: int = 0, limit: int = 4000
+    ) -> dict:
+        """Losslessly expand a spilled obs://<id> handle (full, sliced, or query-focused)."""
+        return book.expand_observation(obs_id, query=query, offset=offset, limit=limit)
 
     @mcp.tool()
     def revisions(receipt: str) -> list[dict]:

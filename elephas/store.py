@@ -28,6 +28,76 @@ _QUERY_STOPWORDS = frozenset({
 })
 
 
+_SWITCH_CUE_RE = re.compile(
+    r"(?:改为|切换为|切回|迁移到|替换为|取代|弃用|废止|不再使用|恢复为|回滚到|改用|"
+    r"switch(?:ed)?\s+to|migrat(?:ed|e)\s+to|replac(?:ed|ing)|supersed(?:ed|es)|"
+    r"deprecat(?:ed|es)|revert(?:ed)?\s+to|restor(?:ed|es)|no\s+longer|instead\s+of)",
+    re.I,
+)
+_NEGATION_TOKENS = (
+    "不要", "禁止", "严禁", "不再", "取消", "关闭", "禁用", "停止", "废止", "移除", "删除",
+    "never", "disable", "disabled", "forbid", "stop", "remove", "no longer", "not ",
+)
+_SLOT_PATTERNS = (
+    ("port", re.compile(r"(?:端口|port)\s*[:=：]?\s*(\d{2,5})|:(\d{4,5})\b", re.I)),
+    ("ip", re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")),
+    ("db_engine", re.compile(r"\b(sqlite|postgres(?:ql)?|mysql|redis|lancedb|qdrant|chroma|milvus|duckdb|mongodb)\b", re.I)),
+    ("protocol", re.compile(r"\b(rest|graphql|grpc|websocket|mcp|stdio|http|https)\b", re.I)),
+    ("framework", re.compile(r"\b(fastapi|flask|django|nextjs|next\.js|react|vue|svelte(?:kit)?|swiftui|uikit|vllm|sglang|ollama)\b", re.I)),
+)
+
+
+def detect_symbolic_conflict(new_text, old_text):
+    """Cheap O(1) symbolic conflict check between two similar notes (zero LLM cost)."""
+    if not new_text or not old_text or new_text.strip() == old_text.strip():
+        return False, ""
+    new_slots, old_slots = {}, {}
+    for name, rx in _SLOT_PATTERNS:
+        nv = {next((g for g in m.groups() if g), "").lower() for m in rx.finditer(new_text)}
+        ov = {next((g for g in m.groups() if g), "").lower() for m in rx.finditer(old_text)}
+        nv.discard("")
+        ov.discard("")
+        if nv:
+            new_slots[name] = nv
+        if ov:
+            old_slots[name] = ov
+    divergent = [
+        k for k in sorted(set(new_slots) & set(old_slots))
+        if new_slots[k] != old_slots[k] and not new_slots[k].issubset(old_slots[k])
+    ]
+    has_switch = bool(_SWITCH_CUE_RE.search(new_text))
+    la, lb = new_text.casefold(), old_text.casefold()
+    flipped = any(t in la for t in _NEGATION_TOKENS) != any(t in lb for t in _NEGATION_TOKENS)
+    if has_switch and (divergent or flipped):
+        return True, f"switch_cue+{','.join(divergent) or 'polarity_flip'}"
+    if divergent:
+        return True, f"slot_divergence:{','.join(divergent)}"
+    if flipped:
+        return True, "polarity_flip"
+    return False, ""
+
+
+def _make_observation_stub(tool_name, content, obs_id, metadata=None):
+    lines = content.splitlines()
+    n_bytes = len(content.encode("utf-8", errors="ignore"))
+    toks = max(1, len(content) // 4)
+    meta = metadata or {}
+    parts = []
+    if "exit_code" in meta:
+        parts.append(f"exit={meta['exit_code']}")
+    if meta.get("command"):
+        parts.append(f"cmd=`{str(meta['command']).strip()[:60]}`")
+    errs = [ln.strip() for ln in lines if re.search(r"\b(error|failed|exception|traceback|fatal)\b", ln, re.I)]
+    oks = [ln.strip() for ln in lines if re.search(r"\b(pass|passed|ok|success|completed)\b", ln, re.I)]
+    head = next((ln.strip() for ln in lines if ln.strip()), "")[:100]
+    sig = errs[-1][:110] if errs else (oks[-1][:110] if oks else head)
+    extra = (" | " + ", ".join(parts)) if parts else ""
+    line1 = f"[OBS-FOLDED obs://{obs_id}] tool={tool_name} ({len(lines)} lines, {n_bytes}B, ~{toks} tok){extra}"
+    if sig:
+        return f"{line1}\n  signal={sig}\n  Call expand_observation('{obs_id}') for verbatim details."
+    return f"{line1}\n  Call expand_observation('{obs_id}') for verbatim details."
+
+
 def tokens(text):
     terms = []
     for part in WORDS.findall(unicodedata.normalize("NFKC", text).casefold()):
@@ -58,14 +128,33 @@ def annotate(row):
     item = dict(row)
     item["pinned"] = bool(item.get("pinned", 0))
     item["recorded_at"] = iso(item["at"])
-    item["status"] = "superseded" if item.get("replaced_by") else "current"
+    raw_status = str(item.get("status") or "current")
+    if raw_status == "reverted":
+        item["status"] = "reverted"
+        item["conflict_status"] = "reverted"
+    elif item.get("replaced_by") or raw_status == "superseded":
+        item["status"] = "superseded"
+        item["conflict_status"] = "superseded"
+    elif item.get("reverted_child"):
+        item["status"] = "current"
+        item["conflict_status"] = "reverted_active"
+    elif raw_status == "contested":
+        item["status"] = "current"
+        item["conflict_status"] = "contested"
+    else:
+        item["status"] = "current"
+        item["conflict_status"] = "authoritative" if item.get("role") == "owner" else "reference"
     return item
 
 
 def base_cautions(item):
     cautions = []
-    if item.get("replaced_by"):
+    if item.get("status") == "reverted":
+        cautions.append("reverted_revision")
+    elif item.get("replaced_by") or item.get("status") == "superseded":
         cautions.append("superseded_revision")
+    if item.get("conflict_status") == "contested":
+        cautions.append("contested_belief")
     if item.get("role") == "reference":
         cautions.append("reference_not_owner_decision")
     return cautions
@@ -111,7 +200,8 @@ class Notebook:
                     fingerprint TEXT NOT NULL, bytes BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, title TEXT NOT NULL, quote TEXT NOT NULL,
                     context TEXT NOT NULL, source TEXT NOT NULL, role TEXT NOT NULL, at REAL NOT NULL,
-                    image TEXT REFERENCES assets(hash), parent TEXT UNIQUE REFERENCES notes(id) ON DELETE CASCADE);
+                    image TEXT REFERENCES assets(hash), parent TEXT REFERENCES notes(id) ON DELETE CASCADE,
+                    pinned INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'current');
                 CREATE INDEX IF NOT EXISTS notes_at ON notes(at);
                 CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(title, quote, context, source);
                 CREATE TABLE IF NOT EXISTS vectors(note TEXT REFERENCES notes(id) ON DELETE CASCADE,
@@ -123,6 +213,66 @@ class Notebook:
             cols = {r["name"] for r in db.execute("PRAGMA table_info(notes)")}
             if "pinned" not in cols:
                 db.execute("ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            if "status" not in cols:
+                db.execute("ALTER TABLE notes ADD COLUMN status TEXT NOT NULL DEFAULT 'current'")
+            # Migrate legacy inline `parent TEXT UNIQUE` schema to a partial unique index
+            # so A -> B -> revert(B) -> C (replaces=A) succeeds while concurrent active heads stay blocked.
+            tbl_sql_row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='notes'").fetchone()
+            tbl_sql = (tbl_sql_row["sql"] or "") if tbl_sql_row else ""
+            if "parent TEXT UNIQUE" in tbl_sql:
+                db.execute("PRAGMA foreign_keys=OFF")
+                db.execute("DROP TRIGGER IF EXISTS lex_delete")
+                db.executescript("""
+                    CREATE TABLE notes_v4(
+                        id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        quote TEXT NOT NULL,
+                        context TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        role TEXT NOT NULL,
+                        at REAL NOT NULL,
+                        image TEXT REFERENCES assets(hash),
+                        parent TEXT REFERENCES notes(id) ON DELETE CASCADE,
+                        pinned INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'current'
+                    );
+                    INSERT INTO notes_v4(rowid,id,title,quote,context,source,role,at,image,parent,pinned,status)
+                    SELECT rowid,id,title,quote,context,source,role,at,image,parent,pinned,status FROM notes;
+                    DROP TABLE notes;
+                    ALTER TABLE notes_v4 RENAME TO notes;
+                    CREATE INDEX IF NOT EXISTS notes_at ON notes(at);
+                    CREATE TRIGGER IF NOT EXISTS lex_delete AFTER DELETE ON notes BEGIN
+                        DELETE FROM lex WHERE rowid=old.rowid;
+                    END;
+                """)
+                db.execute("PRAGMA foreign_keys=ON")
+            db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS notes_live_parent "
+                "ON notes(parent) WHERE parent IS NOT NULL AND status != 'reverted'"
+            )
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS conflicts(
+                    id TEXT PRIMARY KEY,
+                    from_note TEXT NOT NULL,
+                    to_note TEXT NOT NULL,
+                    edge_type TEXT NOT NULL,
+                    reason TEXT NOT NULL DEFAULT '',
+                    at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS conflicts_from ON conflicts(from_note);
+                CREATE INDEX IF NOT EXISTS conflicts_to ON conflicts(to_note);
+                CREATE TABLE IF NOT EXISTS observations(
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL DEFAULT '',
+                    tool_name TEXT NOT NULL DEFAULT 'tool',
+                    stub TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    content_bytes INTEGER NOT NULL DEFAULT 0,
+                    metadata TEXT NOT NULL DEFAULT '{}',
+                    at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS obs_session ON observations(session_id, at DESC);
+            """)
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS checkpoints(
                     id TEXT PRIMARY KEY,
@@ -162,6 +312,7 @@ class Notebook:
         replaces=None,
         at=None,
         pinned=None,
+        check_conflicts=False,
     ):
         context = quote if context is None else context
         for label, val, bound in (
@@ -232,9 +383,32 @@ class Notebook:
                 "INSERT INTO lex(rowid,title,quote,context,source) VALUES(?,?,?,?,?)",
                 (row.lastrowid, *fields),
             )
-            return self.get(uid, db)
+            conflict_warnings = []
+            if check_conflicts and not replaces:
+                # Cheap O(N) write-time symbolic conflict scan against active notes of same role
+                siblings = db.execute(
+                    self.select
+                    + " WHERE n.id!=? AND n.role=? AND COALESCE(n.status,'current')='current' "
+                    + "AND NOT EXISTS (SELECT 1 FROM notes c WHERE c.parent=n.id AND COALESCE(c.status,'current')!='reverted') "
+                    + "ORDER BY n.at DESC LIMIT 40",
+                    (uid, role),
+                ).fetchall()
+                new_terms = set(tokens(title + " " + quote)) - _QUERY_STOPWORDS
+                for sib in siblings:
+                    sib_terms = set(tokens(sib["title"] + " " + sib["quote"])) - _QUERY_STOPWORDS
+                    overlap = len(new_terms & sib_terms) / max(1, min(len(new_terms), len(sib_terms)))
+                    if overlap < 0.25:
+                        continue
+                    is_conf, reason = detect_symbolic_conflict(quote, sib["quote"])
+                    if is_conf:
+                        self._record_conflict_edge(db, uid, sib["id"], "contested_with", reason, stamp)
+                        conflict_warnings.append({"id": sib["id"], "title": sib["title"], "reason": reason})
+            item = self.get(uid, db)
+            if conflict_warnings:
+                item["conflict_warnings"] = conflict_warnings
+            return item
 
-    select = """SELECT n.*, (SELECT id FROM notes c WHERE c.parent=n.id) AS replaced_by FROM notes n"""
+    select = """SELECT n.*, (SELECT id FROM notes c WHERE c.parent=n.id AND COALESCE(c.status,'current')!='reverted') AS replaced_by, (SELECT id FROM notes c WHERE c.parent=n.id AND COALESCE(c.status,'current')='reverted' ORDER BY c.at DESC LIMIT 1) AS reverted_child FROM notes n"""
 
     def get(self, uid, db=None):
         if db is None:
@@ -245,16 +419,165 @@ class Notebook:
             raise KeyError("Memory not found")
         return annotate(row)
 
+    @staticmethod
+    def _record_conflict_edge(db, from_note, to_note, edge_type, reason, stamp):
+        eid = hashlib.sha256(f"{from_note}|{edge_type}|{to_note}".encode()).hexdigest()[:24]
+        db.execute(
+            "INSERT OR REPLACE INTO conflicts(id,from_note,to_note,edge_type,reason,at) VALUES(?,?,?,?,?,?)",
+            (eid, from_note, to_note, edge_type, reason, stamp),
+        )
+        return eid
+
+    def revert(self, uid, *, reason="", at=None):
+        """Explicitly revert a revision (B) and restore its parent (A) without deleting history."""
+        stamp = timestamp(at)
+        with self.connect(write=True) as db:
+            target = self.get(uid, db)
+            if target.get("status") == "reverted":
+                restored = self.get(target["parent"], db) if target.get("parent") else None
+                return {"reverted": target, "restored": restored, "already_reverted": True}
+            if target.get("replaced_by"):
+                raise ValueError("Only the active head revision can be reverted")
+            db.execute("UPDATE notes SET status='reverted' WHERE id=?", (uid,))
+            restored = None
+            if target.get("parent"):
+                pid = target["parent"]
+                db.execute("UPDATE notes SET status='current' WHERE id=?", (pid,))
+                self._record_conflict_edge(db, pid, uid, "reverts", reason or "explicit_revert", stamp)
+                self._record_conflict_edge(db, uid, pid, "restores", reason or "explicit_revert", stamp)
+                restored = self.get(pid, db)
+            reverted = self.get(uid, db)
+            return {
+                "reverted": reverted,
+                "restored": restored,
+                "reason": reason,
+                "history": self.history(restored["id"] if restored else uid),
+            }
+
+    def list_conflicts(self, *, edge_type=None, limit=50):
+        with self.connect() as db:
+            if edge_type:
+                rows = db.execute(
+                    "SELECT * FROM conflicts WHERE edge_type=? ORDER BY at DESC LIMIT ?",
+                    (edge_type, limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM conflicts ORDER BY at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
+    def fetch_evidence(self, uids, *, include_history=True):
+        """L1 Progressive Disclosure: batch fetch verbatim notes + lineage by uid or ev://<uid>."""
+        items, missing = [], []
+        with self.connect() as db:
+            for raw in uids[:50]:
+                uid = str(raw or "").removeprefix("ev://").strip()
+                if not uid:
+                    continue
+                try:
+                    item = self.get(uid, db)
+                    if include_history:
+                        item["history"] = self.history(uid)
+                    items.append(item)
+                except KeyError:
+                    missing.append(uid)
+        return {"items": items, "count": len(items), "missing": missing}
+
+    def spill_observation(self, content, *, tool_name="tool", session_id="", threshold_chars=1200, metadata=None, at=None):
+        """Losslessly spill a bulky tool output into obs://<id> and return a 1-3 line compact stub."""
+        raw = content or ""
+        if len(raw.encode("utf-8", errors="ignore")) > 2 * 1024 * 1024:
+            raw = raw[: 2 * 1024 * 1024] + "\n...[truncated at 2 MiB safety cap]"
+        if len(raw) <= max(120, int(threshold_chars)):
+            return {"spilled": False, "stub": raw, "saved_chars": 0}
+        stamp = timestamp(at)
+        obs_id = "obs_" + hashlib.sha256(f"{session_id}|{tool_name}|{raw}".encode()).hexdigest()[:16]
+        stub = _make_observation_stub(tool_name, raw, obs_id, metadata)
+        n_bytes = len(raw.encode("utf-8", errors="ignore"))
+        with self.connect(write=True) as db:
+            db.execute(
+                "INSERT OR REPLACE INTO observations(id,session_id,tool_name,stub,content,content_bytes,metadata,at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (obs_id, session_id, tool_name, stub, raw, n_bytes, json.dumps(metadata or {}, ensure_ascii=False), stamp),
+            )
+            db.execute(
+                "DELETE FROM observations WHERE id IN ("
+                "SELECT id FROM observations ORDER BY at DESC LIMIT -1 OFFSET 5000)"
+            )
+        return {
+            "spilled": True,
+            "obs_id": obs_id,
+            "handle": f"obs://{obs_id}",
+            "stub": stub,
+            "original_chars": len(raw),
+            "stub_chars": len(stub),
+            "saved_chars": max(0, len(raw) - len(stub)),
+        }
+
+    def expand_observation(self, obs_id, *, query="", offset=0, limit=4000):
+        """Losslessly expand a spilled observation handle (full, sliced, or query-focused)."""
+        clean = str(obs_id or "").removeprefix("obs://").strip()
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM observations WHERE id=?", (clean,)).fetchone()
+        if row is None:
+            raise KeyError(f"Observation not found: {clean}")
+        full = row["content"]
+        if query and query.strip():
+            terms = [t.casefold() for t in re.split(r"[\s,，。;；]+", query.strip()) if len(t) >= 2]
+            lines = full.splitlines()
+            matched = set()
+            for idx, ln in enumerate(lines):
+                low = ln.casefold()
+                if any(t in low for t in terms):
+                    for w in range(max(0, idx - 2), min(len(lines), idx + 3)):
+                        matched.add(w)
+            if matched:
+                excerpt = "\n".join(f"L{i+1}: {lines[i]}" for i in sorted(matched))
+                content = excerpt[: max(120, int(limit))]
+                truncated = len(excerpt) > len(content)
+            else:
+                content = full[offset : offset + max(120, int(limit))]
+                truncated = (offset + len(content)) < len(full)
+        else:
+            start = max(0, int(offset))
+            content = full[start : start + max(120, int(limit))]
+            truncated = (start + len(content)) < len(full)
+        return {
+            "obs_id": clean,
+            "handle": f"obs://{clean}",
+            "session_id": row["session_id"],
+            "tool_name": row["tool_name"],
+            "total_chars": len(full),
+            "truncated": truncated,
+            "content": content,
+            "metadata": json.loads(row["metadata"] or "{}"),
+        }
+
     def history(self, uid):
         with self.connect() as db:
             db.execute("BEGIN")
-            item = self.get(uid, db)
-            while item["parent"]:
-                item = self.get(item["parent"], db)
-            chain = [item]
-            while chain[-1]["replaced_by"]:
-                chain.append(self.get(chain[-1]["replaced_by"], db))
-            return chain
+            root = self.get(uid, db)
+            while root["parent"]:
+                root = self.get(root["parent"], db)
+            nodes = [root]
+            seen = {root["id"]}
+            queue = [root["id"]]
+            while queue:
+                pid = queue.pop(0)
+                children = db.execute(
+                    self.select + " WHERE n.parent=? ORDER BY n.at ASC, n.id ASC",
+                    (pid,),
+                ).fetchall()
+                for row in children:
+                    child = annotate(row)
+                    if child["id"] not in seen:
+                        seen.add(child["id"])
+                        nodes.append(child)
+                        queue.append(child["id"])
+            nodes.sort(key=lambda r: (r["at"], r["id"]))
+            return nodes
 
 
     def save_checkpoint(
@@ -377,7 +700,8 @@ class Notebook:
             terms.extend(
                 [
                     "n.at<=?",
-                    "NOT EXISTS (SELECT 1 FROM notes c WHERE c.parent=n.id AND c.at<=?)",
+                    "COALESCE(n.status,'current') NOT IN ('reverted','superseded')",
+                    "NOT EXISTS (SELECT 1 FROM notes c WHERE c.parent=n.id AND c.at<=? AND COALESCE(c.status,'current')!='reverted')",
                 ]
             )
             args.extend([t, t])

@@ -16,7 +16,13 @@ Elephas 是一个**可校准、抗压缩失真（Anti-Compaction）的本地图�
 
 **Elephas 把“散文压缩”和“原文外部记忆”做成互补**：宿主可以放心压缩对话叙事，把不可失真的事实（用户原话、追加修订链、常驻 `pinned` 红线、已否定死胡同、字节级原图）留在可校准记忆面里；压缩完成后调用一次 `resume()` 核查摘要漂移，自动抓出旧草案回退与丢失约束，在严格 `token_budget` 内只注入必要增量。
 
-当前安装包与示例见 [Elephas v0.3.0 Release](https://github.com/roldychn/elephas/releases/tag/v0.3.0)。升级指南见[升级说明](docs/upgrading.md)。
+当前安装包与示例见 [Elephas v0.4.0 Release](https://github.com/roldychn/elephas/releases/tag/v0.4.0)。
+
+### v0.4.0 新增能力（纯 CPU 0 显存 + Blackwell GPU 同步支持）
+- **显式 `revert` 回滚边与多分支血缘（`revert_memory`）**：支持 `A -> B -> revert(B) -> C` 非破坏性回滚与再演进，保留全部历史原文，并在 `audit_summary()` 中拦截回退到已回滚方案的漂移。
+- **零 LLM 写入期符号冲突检测**：写入时自动检测端口/IP/数据库/框架分歧与极性反转，低成本记录 `contested_with` 冲突边。
+- **无损观测折叠（`spill_observation` / `expand_observation` / `fold_observations`）**：将冗长工具输出折叠为 1–3 行 `obs://` 存根并保留不可压缩 `pinned` 约束（工作站本地 Qwen 自主调用工具展开句柄实测 **8/8**，朴素 4 轮压缩仅 **6/8**，单轮 Prompt Token 下降 **75.7%**）。
+- **渐进式披露 L0/L1（`view="compact"` + `fetch_evidence`）与纯 CPU 离线整理（`elephas/consolidate.py`）**：紧凑 `ev://` 句柄与工作简报减少 **62.7%** 检索负载（112k 噪声上下文场景省 **97.7%** Token、提速 **3.22×**）。升级指南见[升级说明](docs/upgrading.md)。
 
 ## 真机实测（v0.3.0，2026-12-11）
 
