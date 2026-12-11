@@ -213,6 +213,14 @@ class HookEndToEndTests(unittest.TestCase):
         self.assertTrue(cu["changed"])
         self.assertEqual(codex_cfg.read_text(encoding="utf-8"), original_toml)
 
+        # Windows-style backslash paths must also remain idempotent
+        win_cfg = self.root / "codex-win.toml"
+        win_cfg.write_text('model = "o3"\n', encoding="utf-8")
+        w1 = install_codex(config_path=win_cfg, db_path=Path(r"C:\Users\demo\notebook.sqlite"))
+        w2 = install_codex(config_path=win_cfg, db_path=Path(r"C:\Users\demo\notebook.sqlite"))
+        self.assertTrue(w1["changed"])
+        self.assertFalse(w2["changed"])
+
         # CLI subprocess test for `elephas hook doctor --json`
         proc = subprocess.run(
             [

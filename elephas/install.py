@@ -109,7 +109,7 @@ def _update_fenced_block(path: Path, start: str, end: str, block: str, *, uninst
         return {"path": str(path), "changed": changed, "backup": str(backup) if backup else None}
 
     if start in raw and end in raw:
-        updated = pattern.sub(f"\n{block}\n", raw).lstrip("\n")
+        updated = pattern.sub(lambda _: f"\n{block}\n", raw).lstrip("\n")
         if not updated.endswith("\n"):
             updated += "\n"
     else:
