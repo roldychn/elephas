@@ -15,6 +15,6 @@ uv run --locked python examples/replay_compaction.py
 uv run --locked python scripts/build_replay.py --check
 ```
 
-The CPU path requires Python 3.11+ and SQLite FTS5. The two GPU packer tests require a Blackwell GPU, PyTorch, Triton and `ELEPHAS_TEST_NVFP4=1`. If replay behavior changes, regenerate the nine examples with `uv run --locked python scripts/build_replay.py` and inspect the differences. Open `docs/try/index.html` in a browser to test both languages offline.
+The CPU path requires Python 3.11+ and SQLite FTS5. The two GPU packer tests require a Blackwell GPU, PyTorch, Triton and `ELEPHAS_TEST_NVFP4=1`. The browser demo is one self-contained HTML file. Edit `docs/try/template.html`, `style.css` or `replay.js` in that directory. If replay behavior or assets change, regenerate the nine examples with `uv run --locked python scripts/build_replay.py` and inspect the differences. Open `docs/try/index.html` in a browser to test both languages offline. For example, append `?lang=zh&case=5` to open the correct summary in Chinese.
 
 For quality claims, share a fixed input set, the baseline, the change, all failures and resource costs. Avoid adding special cases for evaluation prompts. Keep examples synthetic or use public data with its original attribution.

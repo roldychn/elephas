@@ -30,7 +30,7 @@ Now try a correct summary. The same audit should find **zero** discrepancies.
 uvx elephas-mcp rescue --summary "Schedule backups at 03:15 UTC. Keep 14 daily copies."
 ```
 
-[Explore nine browser replays](https://github.com/roldychn/elephas/tree/main/docs/try) by opening `docs/try/index.html` from a checkout. Each example comes from the Python package. [See the implementation](https://github.com/roldychn/elephas/blob/main/elephas/rescue.py).
+**Prefer a browser?** Download [one HTML file](https://github.com/roldychn/elephas/blob/main/docs/try/index.html) with GitHub’s “Download raw file” button and open it offline. All nine handoffs come from the Python package. [See the implementation](https://github.com/roldychn/elephas/blob/main/elephas/rescue.py).
 
 ## Setup
 

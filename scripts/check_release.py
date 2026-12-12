@@ -59,7 +59,7 @@ def check(directory, release_json=None):
         require(packaged == project, 'Source project metadata differs from checkout')
         for name in ('README.md', 'README.zh-CN.md', 'docs/agents.md', 'CONTRIBUTING.md',
                      'examples/check_budget.py', 'examples/replay_compaction.py', 'scripts/build_replay.py',
-                     'docs/try/index.html', 'docs/try/runs.js', 'docs/try/replay.js', 'docs/try/style.css',
+                     'docs/try/index.html', 'docs/try/template.html', 'docs/try/replay.js', 'docs/try/style.css',
                      'docs/benchmarks/qwen-before.json', 'docs/benchmarks/qwen-after.json',
                      'docs/agents.zh-CN.md', 'examples/agent_memory.py', 'uv.lock',
                      'scripts/check_release.py', 'scripts/build_release.py',

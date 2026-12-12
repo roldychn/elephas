@@ -55,33 +55,49 @@ Dataset: [`snap-research/locomo`](https://github.com/snap-research/locomo) (`loc
 
 ---
 
-## 3. Checking self-judge bias on a subset
+## 3. Blind comparison of judges on the v0.5.0 sample
 
-Because `qwen38-flash-next` served as both responder and primary semantic judge on non-exact answers, we ran a **stratified blind cross-family audit** ([`judge-audit.json`](judge-audit.json), [`scripts/audit_predictions.py`](../../scripts/audit_predictions.py)):
+The [v0.5.0 audit](judge-audit.json) covers four retrieval regimes per dataset, including the BF16 reranker on GB10. Its [sampling procedure](../../scripts/audit_predictions.py) compares a second judge with `qwen38-flash-next`, which both answered questions and graded non-exact answers. The v0.5.1 [LoCoMo results](locomo-results.json) come from a later run with a different reranker. The repository contains no new blind audit for those predictions.
 
 1. **Deterministic grading first**: `48.3%` (`193/400`) of LongMemEval-S answers and `39.5%` (`316/800`) of LoCoMo answers (all 160 adversarial questions + 156 exact normalized matches) required **zero LLM judging**.
 2. **Blind cross-family audit of LLM-judged items**: we randomly sampled **120 non-exact LLM-judged items** (15 per regime × 4 regimes × 2 datasets, `seed=42`), stripped both `regime` and `primary_judge`, and graded every item blindly with a separate frontier model family (**Gemini**):
    - **LoCoMo (`n=60` blind)**: **`59/60` agree (`98.3%`), Cohen's κ = `0.9645`**
    - **LongMemEval-S (`n=60` blind)**: **`60/60` agree (`100.0%`), Cohen's κ = `1.0000`**
    - **Combined (`n=120` blind)**: **`119/120` agree (`99.2%`), Cohen's κ = `0.9831`**
-   - **Observed disagreements in this subset**: `0/60` disagreements across all `elephas_cpu` and `elephas_gb10_nvfp4` samples; the single disagreement in 120 blind samples was `qwen38-flash-next` grading `full_haystack` more leniently on a partial multi-hop answer.
+   - The two judges agreed on all 60 sampled Elephas answers. The single disagreement involved a partial multi-hop answer in `full_haystack`. Agreement on a sample cannot rule out shared bias or establish answer accuracy.
 
 ---
 
 ## Run a new evaluation
 
+Download the two datasets linked above and set `LME` and `LOCOMO` to the JSON file paths. Set `BASE_URL` and `MODEL` for a compatible endpoint with enough context. The commands below save both aggregates and individual predictions outside the repository. The model receives dataset content. Check the dataset terms before sharing any predictions.
+
 ```sh
-# 1. Official LongMemEval-S (Tier-0 CPU, 0 VRAM, any OpenAI-compatible endpoint)
+test -f "$LME" && test -f "$LOCOMO" || exit 1
+results=$(mktemp -d)
+echo "$results"
+
 uv run --locked python examples/check_longmemeval.py \
+  --data "$LME" --limit 100 --seed 42 \
   --base-url "$BASE_URL" --model "$MODEL" --disable-thinking \
-  --limit 100 --seed 42 --regimes full_haystack,naive_top3_rag,elephas_cpu
+  --regimes full_haystack,naive_top3_rag,elephas_cpu \
+  --out "$results/lme.json" --predictions-out "$results/lme-answers.json"
 
-# 2. Official LoCoMo ACL 2024 (Tier-0 CPU, 0 VRAM)
 uv run --locked python examples/check_locomo.py \
+  --data "$LOCOMO" --limit 200 --seed 42 \
   --base-url "$BASE_URL" --model "$MODEL" --disable-thinking \
-  --limit 200 --seed 42
-
-# 3. Optional Tier-2 Blackwell GB10 NVFP4 extraction (on DGX Spark / Blackwell GPU)
-python examples/check_locomo.py --mode gb10-extract --limit 200 --seed 42 --gb10-out /tmp/locomo_gb10.json
-python examples/check_longmemeval.py --mode gb10-extract --limit 100 --seed 42 --gb10-out /tmp/lme_gb10.json
+  --out "$results/locomo.json" --predictions-out "$results/locomo-answers.json"
 ```
+
+For a new comparison using the [current GPU backend](../blackwell.md), prepare packs on the GPU host using the same datasets, limits and seed. The three-pair setting matches the historical LongMemEval-S chunk size. The current default reranker differs from the historical BF16 run.
+
+```sh
+packs=$(mktemp -d)
+echo "$packs"
+python examples/check_locomo.py --mode gb10-extract --data "$LOCOMO" \
+  --limit 200 --seed 42 --gb10-out "$packs/locomo-gpu.json"
+python examples/check_longmemeval.py --mode gb10-extract --data "$LME" \
+  --limit 100 --seed 42 --gb10-group-pairs 3 --gb10-out "$packs/lme-gpu.json"
+```
+
+Copy both pack files to the model host. Repeat the evaluation commands with a fresh output directory and append `--gb10-packs /path/to/lme-gpu.json` or `--gb10-packs /path/to/locomo-gpu.json` respectively.

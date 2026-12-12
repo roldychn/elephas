@@ -24,7 +24,7 @@ uvx elephas-mcp rescue
 uvx elephas-mcp rescue --summary "Schedule backups at 03:15 UTC. Keep 14 daily copies."
 ```
 
-也可以下载仓库，打开 [docs/try/index.html](docs/try/index.html) 切换九种组合。回放来自 [Python 实现](elephas/rescue.py) 的真实输出。
+也可在 [演示文件](docs/try/index.html) 页面点「Download raw file」，用浏览器离线打开这一个文件，切换九种组合。回放来自 [Python 实现](elephas/rescue.py) 的真实输出。
 
 ## 接到你的智能体
 

@@ -2,7 +2,17 @@ const $ = selector => document.querySelector(selector);
 const selectors = ["#time", "#copies"];
 const labels = document.querySelectorAll("[data-zh]");
 const english = Array.from(labels, node => node.innerHTML);
-let zh = new URLSearchParams(location.search).get("lang") === "zh";
+const params = new URLSearchParams(location.search);
+let zh = params.get("lang") === "zh";
+const preset = params.get("case");
+if (/^[1-9]$/.test(preset)) {
+  const index = Number(preset) - 1;
+  selectors.forEach((id, group) => {
+    const selected = group ? index % 3 : Math.floor(index / 3);
+    $(id).querySelectorAll("button").forEach((button, i) =>
+      button.setAttribute("aria-pressed", String(i === selected)));
+  });
+}
 const t = (en, cn) => zh ? cn : en;
 function render() {
   document.documentElement.lang = zh ? "zh-CN" : "en";
@@ -12,7 +22,12 @@ function render() {
   const [time, copies] = selectors.map(id =>
     [...$(id).querySelectorAll("button")].findIndex(b => b.ariaPressed === "true")
   );
-  const run = runs[time * 3 + copies];
+  const index = time * 3 + copies;
+  const run = runs[index];
+  if (location.protocol === "https:" || location.protocol === "http:") {
+    const query = new URLSearchParams({ lang: zh ? "zh" : "en", case: String(index + 1) });
+    history.replaceState(null, "", "?" + query);
+  }
   const audit = run.audit;
   const current = title => run.history.find(row => row.title === title && row.status === "current").quote;
   $("#when").textContent = current("Backup window").match(/\d+:\d+/)[0];
