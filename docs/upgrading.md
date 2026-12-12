@@ -1,5 +1,13 @@
 # Upgrading to Elephas
 
+## v0.6.0
+
+Update the CLI with `uv tool install --upgrade elephas-mcp`. Test `elephas rescue` in a terminal before reconnecting clients. Existing notebooks work in place. Run the installer in the same scope with `--dry-run --json` before applying it. Previously installed tool hooks keep running until removed. New installations require `--archive-tools` to retain large tool results. Configure the MCP client and hooks with the same database. See [hook setup](hooks.md).
+
+The new Codex `--project` target is the project directory. Older builds always configured the user-level MCP server. Check the user-level configuration for a previous installation first. An existing manual MCP entry is preserved. Use `--uninstall` at the original scope to remove managed entries.
+
+## Historical package rename
+
 Version 0.2.0 was published under the **Fieldnote** name. Its tag and original
 attachments remain unchanged historical artifacts. Version 0.2.1 is the first
 release whose downloads use the Elephas branding already present on main.

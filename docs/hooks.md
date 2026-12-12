@@ -1,98 +1,43 @@
-# Zero-Friction Anti-Compaction Hooks (Claude Code & Codex)
+# Restore memory after a context reset
 
-[简体中文](hooks.zh-CN.md) · [Agent integration](agents.md) · [README](../README.md)
+[简体中文](hooks.zh-CN.md) · [Agent tools](agents.md) · [Benchmark and limits](benchmarks/recovery.md)
 
-MCP tools give your agent explicit memory (`remember`, `context_pack`, `revert_memory`, `resume`, `spill_observation`, `expand_observation`). **Lifecycle hooks** close the loop automatically so you never have to remember to run `/compact` rituals by hand.
+Use **one** setup path per client. The tools require Python 3.11+ and SQLite FTS5. Install [uv](https://docs.astral.sh/uv/) and run `uv tool install --upgrade elephas-mcp`. Make sure the host can find `elephas` and `uvx` on PATH. Restart the client after changing its configuration.
 
-## 60-Second Claude Code Setup
-
-1. Install Elephas (CPU-only, `0 VRAM`, works on any laptop):
+## Codex
 
 ```sh
-uv tool install elephas-mcp
-claude mcp add elephas -- elephas-mcp
+elephas install codex --project . --db .elephas/notebook.sqlite --hooks --guide --dry-run --json
+elephas install codex --project . --db .elephas/notebook.sqlite --hooks --guide
+codex mcp get elephas
+elephas --db .elephas/notebook.sqlite hook doctor
 ```
 
-2. Install hooks automatically with one safe, idempotent command (backs up existing `settings.json`, preserves all existing hooks/permissions, reversible via `--uninstall`):
+This creates a managed block in the project's `.codex/config.toml` and a short guide in `AGENTS.md`. Review the commands in a trusted project and check `/hooks` in a host that supports [Codex hooks](https://developers.openai.com/codex/hooks). Local trust settings and client versions determine what runs. For MCP tools alone, leave out `--hooks`. Without `--project`, the target is `$CODEX_HOME/config.toml` or `~/.codex/config.toml`. The guide goes in the current working directory.
+
+If you already used `codex mcp add`, an equivalent unmanaged entry stays yours. A different database or command requires reconciling the existing entry first. Avoid simultaneous user and project entries for the same notebook. Use `--config PATH` for a custom target.
+
+## Claude Code
 
 ```sh
-# Project-scoped (.claude/settings.json) — add --global for ~/.claude/settings.json
-elephas install claude-code --guide
-
-# Verify SQLite schema, hook installation, and full end-to-end drift rescue (<20 ms)
-elephas hook doctor
+claude mcp add elephas -- uvx elephas-mcp --db "$PWD/.elephas/notebook.sqlite"
+elephas install claude-code --db .elephas/notebook.sqlite --guide
+elephas --db .elephas/notebook.sqlite hook doctor
 ```
 
-Or merge [`integrations/claude-code/settings.json`](../integrations/claude-code/settings.json) manually:
+The first command uses a POSIX shell. On Windows, substitute an absolute path. The second command manages project `.claude/settings.json` and `CLAUDE.md`. Use `--global` for the corresponding user-level settings and guide. Inspect [Claude Code hook settings](https://code.claude.com/docs/en/hooks) before trusting a shared checkout.
 
-```json
-{
-  "hooks": {
-    "PreCompact": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "elephas hook pre-compact"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact|resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "elephas hook post-compact --budget 1400"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash|Read|Grep|WebFetch",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "elephas hook post-tool --threshold 4000"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+## Test the handoff
 
-> Tip: For a per-project SQLite database, add `--db .elephas/notebook.sqlite` right after `elephas`, e.g. `elephas --db .elephas/notebook.sqlite hook pre-compact`.
+1. Tell the agent to remember an explicit rule with `remember(..., pinned=true)`. Change the rule using `remember(..., replaces=receipt)`.
+2. Compact a test session. `PreCompact` saves a checkpoint. Its stdout is diagnostic. `SessionStart` on compact or resume returns a short brief as `additionalContext`. A transcript summary is optional. Elephas only reports literal drift when summary text is available.
+3. Ask for the current rule and its source. Inspect the hook log in the host. Doctor inspects files and exercises isolated Python handlers. It cannot prove the host has approved a hook or executed it.
 
-### What happens automatically
+For Cursor, Windsurf, Cline, Hermes, Antigravity or a local model with an MCP host, register `uvx elephas-mcp` and use [explicit checkpoint and resume calls](agents.md). Client lifecycle support varies.
 
-1. **`PreCompact`** (`elephas hook pre-compact`): reads the hook stdin JSON, snapshots an Elephas `checkpoint` (preserving prior rejected dead-ends and active goal), and prints all standing `pinned` rules to stdout so Claude Code keeps them intact inside the compaction summary.
-2. **`SessionStart` (`matcher: "compact"`)** (`elephas hook post-compact`): runs `build_resume_pack` against the SQLite notebook, audits any compaction summary from the transcript for silent drops or superseded-draft regressions, and injects a compact, token-budgeted `hookSpecificOutput.additionalContext` brief. If the notebook is empty, it stays completely silent (`0` noise).
-3. **`PostToolUse`** (`elephas hook post-tool --threshold 4000`): ignores short outputs and Elephas's own MCP calls, spills any tool output above `4000` chars verbatim into SQLite as a lossless `obs://<id>` handle, and hands Claude a 2-line reminder so it can call `expand_observation("obs://<id>", query="...")` even after multiple compactions.
+## Storage and removal
 
-## Codex / Antigravity / Local Qwen Setup
-
-For Codex, install in one command (`elephas install codex --guide`, reversible via `--uninstall`), run `codex mcp add`, or copy [`integrations/codex/config.toml`](../integrations/codex/config.toml). Ready-to-drop recipes for Cursor (`integrations/cursor/mcp.json`) and Hermes (`integrations/hermes/README.md`) are also included:
-
-```sh
-codex mcp add elephas -- uvx elephas-mcp
-```
-
-Then add this short convention to your project's `AGENTS.md` / `CLAUDE.md`:
-
-```markdown
-- Pin hard architecture rules and exceptions via Elephas `remember(..., pinned=true)`.
-- When reversing an experiment, call `revert_memory(receipt, reason=...)` instead of deleting history.
-- Before long-session compaction, call `checkpoint(...)`; right after compaction or in a fresh session, call `resume(task, summary=...)` to verify zero constraint drift.
-- For large tool logs, store via `spill_observation` and retrieve verbatim lines on demand via `expand_observation`.
-```
-
-## Verify Locally Without Touching Your Real Notebook
-
-```sh
-echo '{"session_id":"demo","cwd":"/tmp/my-app","trigger":"auto"}' | elephas --db /tmp/test-hooks.sqlite hook pre-compact
-echo '{"session_id":"demo","cwd":"/tmp/my-app","source":"compact"}' | elephas --db /tmp/test-hooks.sqlite hook post-compact
-```
+- The default notebook is shared across processes using the same Elephas home. Keep one private database per trust boundary. Never commit a notebook, settings backups, transcripts or absolute machine-specific paths. A configured MCP client can read this notebook and may send returned quotes to its model.
+- Checkpoints may contain the latest prompt and the next step. A bounded scan examines at most the last 512 KiB and 120 lines. Explicit non-retention cues are best-effort. Disable hooks for private sessions.
+- Tool output archiving requires `--archive-tools`. This can retain secrets in plaintext. The hook stores the extracted text, including whitespace, for supported outputs above 4,000 characters and up to 2 MiB. The newest 5,000 observations are retained. It adds a pointer to host context. For actual replacement of old tool outputs in your own message list use `fold_observations`. Structured tool data stays untouched there.
+- Re-run the same installer with `--uninstall --guide` and the original scope. Backups use `.bak.<timestamp>`. Claude's separately registered server can be removed with `claude mcp remove elephas`. The notebook remains on disk.

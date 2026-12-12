@@ -19,9 +19,10 @@ import re
 from pathlib import Path
 
 from .context_pack import build_resume_pack
+from .retention import is_injected_prompt, is_private
 
 ELEPHAS_TOOL_PREFIXES = ("mcp__elephas__", "elephas_")
-COMPACT_MARKERS = ("summary", "compacted", "conversation summary", "previous conversation")
+TRANSCRIPT_TAIL_BYTES = 512 * 1024
 SYSTEM_NOISE_PREFIXES = (
     "<system-reminder>",
     "<command-message>",
@@ -132,7 +133,9 @@ def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 120) ->
     if not p.is_file():
         return hints
     try:
-        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max_lines:]
+        with p.open("rb") as stream:
+            stream.seek(max(0, stream.seek(0, os.SEEK_END) - TRANSCRIPT_TAIL_BYTES))
+            lines = stream.read(TRANSCRIPT_TAIL_BYTES).decode("utf-8", "replace").splitlines()[-max_lines:]
     except OSError:
         return hints
 
@@ -148,6 +151,19 @@ def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 120) ->
             continue
 
         rec_type = str(rec.get("type") or "").lower()
+        if rec_type in {"response_item", "compacted", "event_msg"}:
+            payload = rec.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            if rec_type == "compacted":
+                rec = {"summary": payload.get("message")}
+                rec_type = "compact_summary"
+            elif rec_type == "event_msg" and payload.get("type") == "user_message":
+                rec = {"role": "user", "content": payload.get("message")}
+            elif rec_type == "response_item" and payload.get("type") == "message":
+                rec = payload
+            else:
+                continue
         msg = rec.get("message") if isinstance(rec.get("message"), dict) else rec
         role = str(msg.get("role") or rec.get("role") or "").lower()
         raw_content = msg.get("content") if "content" in msg else (rec.get("summary") or rec.get("text"))
@@ -158,12 +174,15 @@ def _tail_transcript_hints(transcript_path: str | None, max_lines: int = 120) ->
         if not hints["last_summary"] and (
             rec_type in {"summary", "compact_summary", "compaction"}
             or rec.get("isCompactSummary")
-            or any(m in text[:180].lower() for m in COMPACT_MARKERS)
         ):
             hints["last_summary"] = text[:4000]
             continue
 
         if not hints["last_user"] and role == "user" and not rec.get("isMeta"):
+            if is_private(text):
+                return {**hints, "withheld": True}
+            if is_injected_prompt(text) or text.startswith("<codex_internal_context"):
+                continue
             hints["last_user"] = re.sub(r"\s+", " ", text)[:400]
 
         if hints["last_user"] and hints["last_summary"]:
@@ -179,6 +198,8 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
     custom_instructions = str(payload.get("custom_instructions") or "").strip()
     hints = _tail_transcript_hints(payload.get("transcript_path"))
 
+    if hints.get("withheld") or is_private(custom_instructions):
+        return {"checkpoint": None, "pinned_count": 0, "stdout": ""}
     prior = book.latest_checkpoint(topic=resolved_topic)
     goal = (
         custom_instructions
@@ -199,7 +220,8 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
         source=f"hook:pre-compact:{trigger}:{session_id}",
     )
 
-    pinned = book.pinned_current(scope="all", limit=20)
+    pinned = [row for row in book.pinned_current(scope="owner", limit=20)
+              if row["conflict_status"] != "contested"]
     lines = [
         f"[Elephas PreCompact Snapshot saved: checkpoint={checkpoint['id']} topic={resolved_topic}]",
         "Preserve these verbatim standing constraints and active state across compaction:",
@@ -226,14 +248,14 @@ def handle_post_compact(
     *,
     topic: str | None = None,
     budget: int = 1400,
-    scope: str = "all",
+    scope: str = "owner",
 ) -> dict:
     """Re-inject verified Elephas working state after compaction via Claude Code JSON."""
     resolved_topic = _infer_topic(payload, topic)
     hints = _tail_transcript_hints(payload.get("transcript_path"))
     summary = str(payload.get("summary") or hints["last_summary"] or "").strip() or None
 
-    prior = book.latest_checkpoint(topic=resolved_topic) or book.latest_checkpoint()
+    prior = book.latest_checkpoint(topic=resolved_topic)
     task_query = (
         str(payload.get("task") or "").strip()
         or hints["last_user"]
@@ -248,7 +270,8 @@ def handle_post_compact(
         scope=scope,
         token_budget=budget,
         include_pinned=True,
-        allow_low_confidence=True,
+        allow_low_confidence=False,
+        include_images=False,
     )
 
     ctx_pack = pack.get("context_pack") or {}
@@ -257,6 +280,7 @@ def handle_post_compact(
         pack.get("checkpoint")
         or ctx_pack.get("evidence")
         or ctx_pack.get("pinned_constraints")
+        or ctx_pack.get("deferred")
         or summary_audit.get("drift_detected")
     )
     if not has_signal:
@@ -266,10 +290,7 @@ def handle_post_compact(
     output = {
         "hookSpecificOutput": {
             "hookEventName": "SessionStart",
-            "additionalContext": (
-                "Elephas verified post-compaction memory brief "
-                "(authoritative over lossy compaction prose):\n\n" + brief
-            ),
+            "additionalContext": brief,
         }
     }
     return {
@@ -293,27 +314,23 @@ def handle_post_tool(
     raw_response = payload.get("tool_response")
     if raw_response is None:
         raw_response = payload.get("tool_output")
-    text = _flatten_content(raw_response).strip()
-    if len(text) < threshold:
+    text = _flatten_content(raw_response)
+    if len(text) > 2 * 1024 * 1024:
+        return {"spilled": False, "output": {}, "stdout": "", "reason": "exceeds_2_mib"}
+    if len(text) <= threshold or is_private(text):
         return {"spilled": False, "output": {}, "stdout": ""}
 
     session_id = str(payload.get("session_id") or "")
-    tool_input = payload.get("tool_input")
-    metadata = {}
-    if isinstance(tool_input, dict):
-        for key in ("command", "file_path", "path", "pattern", "url"):
-            if key in tool_input and isinstance(tool_input[key], str):
-                metadata[key] = tool_input[key][:240]
-
+    if payload.get("transcript_path") and _tail_transcript_hints(payload["transcript_path"]).get("withheld"):
+        return {"spilled": False, "output": {}, "stdout": ""}
     spilled = book.spill_observation(
         text,
         tool_name=tool_name,
         session_id=session_id,
         threshold_chars=threshold,
-        metadata=metadata or None,
     )
     if not spilled.get("spilled"):
-        return {"spilled": False, "output": {}, "stdout": ""}
+        return {"spilled": False, "output": {}, "stdout": "", "reason": spilled.get("reason")}
 
     obs_id = spilled["handle"]
     line_count = text.count("\n") + 1
@@ -353,7 +370,7 @@ def run_hook_cli(
     topic: str | None = None,
     budget: int = 1400,
     threshold: int = 4000,
-    scope: str = "all",
+    scope: str = "owner",
 ) -> str:
     payload = parse_hook_stdin(stdin_text)
     if not payload.get("cwd"):

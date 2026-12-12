@@ -11,6 +11,7 @@ Default mode is dry_run=True. When dry_run=False, emits an auditable rollback ma
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections import defaultdict
@@ -71,7 +72,7 @@ def consolidate(
     duplicate_clusters = []
     planned_merges = []
     for role, items in buckets.items():
-        # Never auto-merge pinned owner decisions unless exact text duplicate
+        # Similarity can suggest review. Only plain reference duplicates may be hidden.
         sorted_items = sorted(items, key=lambda x: (x["at"], len(x["quote"])), reverse=True)
         canonicals: list[tuple[dict, str, set[str]]] = []
         for it in sorted_items:
@@ -81,8 +82,6 @@ def consolidate(
             grams = _trigrams(norm)
             matched = None
             for cand, c_norm, c_grams in canonicals:
-                if it.get("pinned") and norm != c_norm:
-                    continue
                 if min(len(grams), len(c_grams)) / max(len(grams), len(c_grams), 1) < 0.5:
                     continue
                 if norm == c_norm or _jaccard(grams, c_grams) >= sim_threshold:
@@ -91,8 +90,17 @@ def consolidate(
             if matched is None:
                 canonicals.append((it, norm, grams))
             else:
+                safe = (
+                    role == "reference"
+                    and all(not row.get(k) for row in (it, matched)
+                            for k in ("pinned", "image", "parent", "reverted_child"))
+                    and all(row["conflict_status"] != "contested" and row["context"] == row["quote"]
+                            for row in (it, matched))
+                    and it["quote"].rstrip(".!") == matched["quote"].rstrip(".!")
+                )
                 planned_merges.append(
                     {
+                        "auto_merge": safe,
                         "duplicate_id": it["id"],
                         "canonical_id": matched["id"],
                         "role": role,
@@ -122,31 +130,27 @@ def consolidate(
 
     applied_merges = []
     if not dry_run:
+        if not manifest_path:
+            raise ValueError("Applying consolidation requires a new rollback manifest path")
         with book.connect(write=True) as db:
             now = time.time()
             for m in planned_merges:
-                db.execute(
-                    "UPDATE notes SET status='superseded' WHERE id=? AND status='current'",
-                    (m["duplicate_id"],),
-                )
-                book._record_conflict_edge(
-                    db,
-                    m["duplicate_id"],
-                    m["canonical_id"],
-                    "merged_into",
-                    "offline_near_duplicate_consolidation",
-                    now,
-                )
+                if not m["auto_merge"]:
+                    continue
+                pair = [book.get(m[key], db) for key in ("duplicate_id", "canonical_id")]
+                if any(row["status"] != "current" or row["conflict_status"] == "contested"
+                       or row.get("reverted_child") for row in pair):
+                    continue
+                db.execute("UPDATE notes SET status='superseded' WHERE id=?", (m["duplicate_id"],))
+                book._record_conflict_edge(db, m["duplicate_id"], m["canonical_id"], "merged_into",
+                                           "offline_duplicate_consolidation", now)
                 applied_merges.append(m)
-        if manifest_path:
-            Path(manifest_path).write_text(
-                json.dumps(
-                    {"timestamp": time.time(), "merges": applied_merges, "briefs": briefs},
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
+            # An unwritable or existing manifest aborts the entire transaction.
+            with open(manifest_path, "x", encoding="utf-8",
+                      opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+                json.dump({"timestamp": now, "merges": applied_merges}, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
 
     return {
         "dry_run": dry_run,
@@ -168,9 +172,15 @@ def rollback_consolidation(book, manifest_path: str | Path) -> dict:
     restored = 0
     with book.connect(write=True) as db:
         for m in merges:
+            args = [m["duplicate_id"], m["canonical_id"]]
+            where = "from_note=? AND to_note=? AND edge_type='merged_into'"
+            if m.get("auto_merge"):
+                where += " AND at=?"
+                args.append(data["timestamp"])
+            if not db.execute("DELETE FROM conflicts WHERE " + where, args).rowcount:
+                continue
             cur = db.execute(
-                "UPDATE notes SET status='current' WHERE id=? AND status='superseded'",
-                (m["duplicate_id"],),
+                "UPDATE notes SET status='current' WHERE id=? AND status='superseded'", (m["duplicate_id"],)
             )
             restored += cur.rowcount
     return {"rolled_back": restored, "manifest_path": str(manifest_path)}

@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.roldychn/elephas",
   "title": "Elephas",
-  "description": "Anti-compaction local multimodal agent memory over MCP (0-VRAM CPU to NVIDIA Blackwell NVFP4)",
+  "description": "Local SQLite memory for MCP agents. Restore corrected decisions after context compaction.",
   "websiteUrl": "https://github.com/roldychn/elephas",
   "repository": {
     "url": "https://github.com/roldychn/elephas",
     "source": "github"
   },
-  "version": "0.5.1",
+  "version": "0.6.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "elephas-mcp",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

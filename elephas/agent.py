@@ -73,12 +73,14 @@ def start(book, engine=None):
         as_of: str | None = None,
         allow_low_confidence: bool = False,
         view: str = "full",
+        brief_only: bool = False,
     ) -> dict:
         """Assemble a compact, conflict-resolved working set for long-context tasks.
         Decomposes multi-constraint queries across facets, attaches explicit superseded-vs-current
         revision diffs, includes standing pinned constraints within token_budget, and cleanly
-        abstains (abstained=True) when no reliable memory matches."""
-        return build_context_pack(
+        abstains (abstained=True) when no reliable memory matches. Use brief_only=True
+        for just the estimated-budget text, without duplicate structured evidence."""
+        pack = build_context_pack(
             book,
             query,
             scope="owner" if owner_only else "all",
@@ -90,6 +92,8 @@ def start(book, engine=None):
             view=view,
         )
 
+
+        return {"working_set": pack["working_set"]} if brief_only else pack
 
     @mcp.tool()
     def checkpoint(
@@ -120,12 +124,14 @@ def start(book, engine=None):
         owner_only: bool = True,
         token_budget: int = 1500,
         allow_low_confidence: bool = False,
+        brief_only: bool = False,
     ) -> dict:
         """Recover verified working state after context compaction or in a fresh session.
         Combines the latest checkpoint, multi-facet calibrated context_pack, revision diffs,
         standing pinned constraints, and matching image receipts. Pass the host's compaction
-        summary in `summary` to automatically detect dropped rules or regressions to superseded drafts."""
-        return build_resume_pack(
+        summary in `summary` to detect dropped rules or regressions to superseded drafts.
+        Use brief_only=True for small windows to omit the full diagnostic record."""
+        pack = build_resume_pack(
             book,
             task,
             topic=topic,
@@ -135,6 +141,8 @@ def start(book, engine=None):
             token_budget=token_budget,
             allow_low_confidence=allow_low_confidence,
         )
+
+        return {"resume_brief": pack["resume_brief"]} if brief_only else pack
 
     @mcp.tool()
     def revert_memory(receipt: str, reason: str = "") -> dict:

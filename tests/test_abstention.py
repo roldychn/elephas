@@ -536,6 +536,12 @@ class AbstentionAndMetadataTests(unittest.TestCase):
                 )
                 self.assertEqual(resumed["checkpoint"]["topic"], "print-project")
                 self.assertIn("B5 trim", resumed["resume_brief"])
+                for name, param, field in (("resume", "task", "resume_brief"),
+                                           ("context_pack", "query", "working_set")):
+                    response = await client.call_tool(name, {param: "print", "brief_only": True})
+                    payload = json.loads(response.content[0].text)
+                    self.assertEqual(list(payload), [field])
+                    self.assertIn("Use A5 for print.", payload[field])
 
         asyncio.run(exercise())
 

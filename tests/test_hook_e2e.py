@@ -180,14 +180,14 @@ class HookEndToEndTests(unittest.TestCase):
         self.assertEqual(settings_file.read_text(encoding="utf-8"), original_text)
 
         # Install + idempotent second install
-        r1 = install_claude_code(project_dir=proj, db_path=self.db_path, guide=True)
+        r1 = install_claude_code(project_dir=proj, db_path=self.db_path, guide=True, archive_tools=True)
         self.assertTrue(r1["changed"])
         self.assertIsNotNone(r1["backup"])
         installed_data = json.loads(settings_file.read_text(encoding="utf-8"))
         self.assertEqual(installed_data["permissions"], {"allow": ["Read"]})
         self.assertEqual(len(installed_data["hooks"]["PostToolUse"]), 2)  # prettier + elephas
 
-        r2 = install_claude_code(project_dir=proj, db_path=self.db_path, guide=True)
+        r2 = install_claude_code(project_dir=proj, db_path=self.db_path, guide=True, archive_tools=True)
         self.assertFalse(r2["changed"])
         self.assertFalse(r2["guide"]["changed"])
 
@@ -252,7 +252,7 @@ class HookEndToEndTests(unittest.TestCase):
             capture_output=True,
             check=True,
         )
-        self.assertIn("0.5.1", ver.stdout)
+        self.assertIn("0.6.0", ver.stdout)
 
         n1 = self.book.remember(title="Cache", quote="Use Redis on port 6379.", source="s/1", pinned=True)
         n2 = self.book.remember(title="Cache", quote="Switch to Memcached on port 11211.", source="s/2", replaces=n1["id"])

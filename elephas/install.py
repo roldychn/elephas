@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,30 +36,60 @@ TOML_END = "# <<< elephas mcp <<<"
 def _backup_file(path: Path) -> Path | None:
     if not path.is_file():
         return None
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     bak = path.with_name(f"{path.name}.bak.{stamp}")
-    bak.write_bytes(path.read_bytes())
+    with open(bak, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
+        out.write(path.read_bytes())
     return bak
 
 
-def _is_elephas_hook_entry(entry: object) -> bool:
-    if not isinstance(entry, dict):
-        return False
-    hooks = entry.get("hooks")
-    if not isinstance(hooks, list):
-        return False
-    for h in hooks:
-        if isinstance(h, dict):
-            cmd = str(h.get("command") or "")
-            if "elephas" in cmd and "hook " in cmd:
-                return True
-    return False
+def _write_config(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError(f"Refusing to replace symlink {path}")
+    backup = _backup_file(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        tmp = Path(temp.name)
+        temp.write(text.encode("utf-8"))
+    try:
+        if path.exists():
+            tmp.chmod(stat.S_IMODE(path.stat().st_mode))
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return backup
 
 
-def _elephas_claude_hooks(*, db_path: Path | None, budget: int, threshold: int) -> dict:
+def _managed_hook(handler):
+    if not isinstance(handler, dict) or handler.get("type") != "command":
+        return False
+    try:
+        parts = shlex.split(str(handler.get("command") or ""))
+    except ValueError:
+        return False
+    if parts[:1] != ["elephas"]:
+        return False
+    parts = parts[3:] if parts[1:2] == ["--db"] else parts[1:]
+    return (parts == ["hook", "pre-compact"] or
+            (len(parts) == 4 and parts[3].isdigit() and parts[:3] in (
+                ["hook", "post-compact", "--budget"], ["hook", "post-tool", "--threshold"]
+            )))
+
+
+def _is_elephas_hook_entry(entry):
+    return isinstance(entry, dict) and any(_managed_hook(h) for h in entry.get("hooks", []))
+
+
+def _hook_config(*, db_path, budget, threshold):
+    if not 128 <= budget <= 16000 or threshold < 120:
+        raise ValueError("Use a budget of 128–16000 and a threshold of at least 120")
     prefix = "elephas"
     if db_path is not None:
-        prefix = f'elephas --db "{db_path}"'
+        db = str(db_path)
+        if os.name == "nt" and any(c in db for c in '%!&|<>^$`"\r\n'):
+            raise ValueError("Choose a database path without shell metacharacters")
+        arg = subprocess.list2cmdline([db]) if os.name == "nt" else shlex.quote(db)
+        prefix = f"elephas --db {arg}"
     return {
         "PreCompact": [
             {
@@ -91,38 +125,29 @@ def _elephas_claude_hooks(*, db_path: Path | None, budget: int, threshold: int) 
 def _update_fenced_block(path: Path, start: str, end: str, block: str, *, uninstall: bool, dry_run: bool) -> dict:
     existed = path.is_file()
     raw = path.read_text(encoding="utf-8") if existed else ""
-    pattern = re.compile(
-        rf"\n?{re.escape(start)}.*?{re.escape(end)}\n?",
-        flags=re.DOTALL,
-    )
-    if uninstall:
-        if not existed or start not in raw:
-            return {"path": str(path), "changed": False, "backup": None}
-        updated = pattern.sub("\n", raw).strip()
-        if updated:
-            updated += "\n"
-        changed = updated != raw
-        backup = None
-        if changed and not dry_run:
-            backup = _backup_file(path)
-            path.write_text(updated, encoding="utf-8")
-        return {"path": str(path), "changed": changed, "backup": str(backup) if backup else None}
-
-    if start in raw and end in raw:
-        updated = pattern.sub(lambda _: f"\n{block}\n", raw).lstrip("\n")
-        if not updated.endswith("\n"):
-            updated += "\n"
+    pattern = re.compile(rf"^{re.escape(start)}$.*?^{re.escape(end)}$", re.MULTILINE | re.DOTALL)
+    matches = list(pattern.finditer(raw))
+    if len(matches) > 1 or raw.splitlines().count(start) != len(matches) or raw.splitlines().count(end) != len(matches):
+        raise ValueError(f"Ambiguous Elephas markers in {path}")
+    if matches:
+        m = matches[0]
+        if uninstall:
+            prefix = raw[:m.start()].removesuffix("\n\n")
+            updated = prefix + raw[m.end():] if prefix else raw[m.end():].removeprefix("\n")
+        else:
+            updated = raw[:m.start()] + block + raw[m.end():]
+    elif uninstall:
+        updated = raw
     else:
-        sep = "\n\n" if raw.strip() else ""
-        updated = (raw.rstrip() + sep + block + "\n") if raw.strip() else (block + "\n")
-
-    changed = (not existed) or (updated != raw)
-    backup = None
-    if changed and not dry_run:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if existed:
-            backup = _backup_file(path)
-        path.write_text(updated, encoding="utf-8")
+        sep = "" if not raw else ("\n" if raw.endswith("\n") else "\n\n")
+        updated = raw + sep + block + "\n"
+    if start == TOML_START:
+        try:
+            tomllib.loads(updated)
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(f"Refusing invalid or duplicate Codex configuration in {path}: {exc}") from exc
+    changed = updated != raw
+    backup = _write_config(path, updated) if changed and not dry_run else None
     return {"path": str(path), "changed": changed, "backup": str(backup) if backup else None}
 
 
@@ -130,6 +155,7 @@ def install_claude_code(
     *,
     project_dir: Path | None = None,
     global_scope: bool = False,
+    archive_tools: bool = False,
     db_path: Path | None = None,
     budget: int = 1400,
     threshold: int = 4000,
@@ -153,13 +179,23 @@ def install_claude_code(
         raw_text = ""
         data = {}
 
-    desired = _elephas_claude_hooks(db_path=db_path, budget=budget, threshold=threshold)
-    hooks = dict(data.get("hooks") or {}) if isinstance(data.get("hooks"), dict) else {}
+    desired = _hook_config(db_path=db_path, budget=budget, threshold=threshold)
+    if not isinstance(data.get("hooks", {}), dict):
+        raise ValueError(f"Invalid hooks in {settings_path}")
+    hooks = dict(data.get("hooks", {}))
 
     for event, new_entries in desired.items():
-        existing_list = hooks.get(event)
-        preserved = [e for e in existing_list if not _is_elephas_hook_entry(e)] if isinstance(existing_list, list) else []
-        if uninstall:
+        existing_list = hooks.get(event, [])
+        if not isinstance(existing_list, list):
+            raise ValueError(f"Invalid {event} in {settings_path}")
+        preserved = []
+        for entry in existing_list:
+            if not isinstance(entry, dict) or not isinstance(entry.get("hooks"), list):
+                raise ValueError(f"Invalid {event} handler in {settings_path}")
+            keep = [h for h in entry["hooks"] if not _managed_hook(h)]
+            if keep or not entry["hooks"]:
+                preserved.append({**entry, "hooks": keep})
+        if uninstall or (event == "PostToolUse" and not archive_tools):
             if preserved:
                 hooks[event] = preserved
             else:
@@ -174,13 +210,10 @@ def install_claude_code(
         new_data.pop("hooks", None)
 
     rendered = json.dumps(new_data, ensure_ascii=False, indent=2) + "\n"
-    changed = (rendered != raw_text) if existed else (not uninstall)
+    changed = new_data != data
     backup = None
     if changed and not dry_run:
-        settings_path.parent.mkdir(parents=True, exist_ok=True)
-        if existed:
-            backup = _backup_file(settings_path)
-        settings_path.write_text(rendered, encoding="utf-8")
+        backup = _write_config(settings_path, rendered)
 
     guide_result = None
     if guide:
@@ -200,17 +233,21 @@ def install_claude_code(
         "guide": guide_result,
         "cli_on_path": shutil.which("elephas") is not None,
         "mcp_match_command": (
-            f'claude mcp add elephas -- uvx elephas-mcp --db "{db_path}"'
+            "claude mcp add elephas -- uvx elephas-mcp --db " + (subprocess.list2cmdline([str(db_path)]) if os.name == "nt" else shlex.quote(str(db_path)))
             if db_path is not None
             else "claude mcp add elephas -- uvx elephas-mcp"
         ),
-        "preview": rendered if dry_run else None,
+        "preview": {k: v for k, v in desired.items() if k in hooks and (archive_tools or k != "PostToolUse")} if dry_run and not uninstall else None,
     }
 
 
 def install_codex(
     *,
     config_path: Path | None = None,
+    hooks: bool = False,
+    budget: int = 1400,
+    threshold: int = 4000,
+    archive_tools: bool = False,
     project_dir: Path | None = None,
     db_path: Path | None = None,
     guide: bool = False,
@@ -218,7 +255,8 @@ def install_codex(
     uninstall: bool = False,
 ) -> dict:
     """Safely add or remove Elephas MCP server block in ~/.codex/config.toml."""
-    target = config_path or (Path.home() / ".codex" / "config.toml")
+    target = config_path or ((project_dir / ".codex") if project_dir else
+                             Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))) / "config.toml"
     args = ["elephas-mcp"]
     if db_path is not None:
         args.extend(["--db", str(db_path)])
@@ -232,7 +270,35 @@ def install_codex(
         "tool_timeout_sec = 60\n"
         f"{TOML_END}"
     )
-    res = _update_fenced_block(target, TOML_START, TOML_END, block, uninstall=uninstall, dry_run=dry_run)
+    existing = target.read_text(encoding="utf-8") if target.is_file() else ""
+    server = tomllib.loads(existing).get("mcp_servers", {}).get("elephas")
+    managed = TOML_START in existing.splitlines()
+    inside = existing.partition(TOML_START)[2].partition(TOML_END)[0]
+    managed = managed and "[mcp_servers.elephas]" in inside
+    if server is not None and not managed and not uninstall:
+        if server.get("command") != "uvx" or server.get("args") != args or server.get("enabled") is False:
+            raise ValueError("Existing unmanaged Elephas server differs. Keep or reconcile it before installing.")
+        # An existing codex mcp add entry belongs to the user. Never take it over.
+        block = ""
+    if not hooks and "[[hooks." in inside and not uninstall:
+        hooks = True
+        archive_tools = "[[hooks.PostToolUse]]" in inside
+    if hooks and not uninstall:
+        events = _hook_config(db_path=db_path, budget=budget, threshold=threshold)
+        lines = []
+        for event, entries in events.items():
+            if event == "PostToolUse" and not archive_tools:
+                continue
+            for entry in entries:
+                cmd = entry["hooks"][0]["command"]
+                matcher = "^Bash$" if event == "PostToolUse" else entry["matcher"]
+                lines.extend([f"[[hooks.{event}]]", f"matcher = {json.dumps(matcher)}",
+                              f"[[hooks.{event}.hooks]]", 'type = "command"', f"command = {json.dumps(cmd)}"])
+        block = "\n".join([block.removesuffix(TOML_END).rstrip() or TOML_START, *lines, TOML_END])
+    if block or uninstall:
+        res = _update_fenced_block(target, TOML_START, TOML_END, block, uninstall=uninstall, dry_run=dry_run)
+    else:
+        res = {"path": str(target), "changed": False, "backup": None}
 
     guide_result = None
     if guide:
@@ -303,7 +369,7 @@ def hook_doctor(book: Notebook, *, settings_path: Path | None = None, project_di
     base = project_dir or Path.cwd()
     candidates = [settings_path] if settings_path else [base / ".claude" / "settings.json", Path.home() / ".claude" / "settings.json"]
     settings_info = inspect_claude_settings(candidates)
-    configured = [s for s in settings_info if set(s.get("events", [])) >= {"PreCompact", "SessionStart", "PostToolUse"}]
+    configured = [s for s in settings_info if set(s.get("events", [])) >= {"PreCompact", "SessionStart"}]
     checks.append(
         {
             "name": "claude_code_hooks",
@@ -392,9 +458,23 @@ def hook_doctor(book: Notebook, *, settings_path: Path | None = None, project_di
         }
     )
 
+    codex = base / ".codex" / "config.toml"
+    if not codex.is_file():
+        codex = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "config.toml"
+    try:
+        config = tomllib.loads(codex.read_text(encoding="utf-8")) if codex.is_file() else {}
+        installed = bool(config.get("mcp_servers", {}).get("elephas"))
+        events = config.get("hooks", {})
+        wired = all(any(_is_elephas_hook_entry(e) for e in events.get(ev, []))
+                    for ev in ("PreCompact", "SessionStart"))
+        detail = f"{codex} mcp={installed} hooks={wired} (check trust in /hooks)"
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        installed = wired = False
+        detail = str(exc)
+    checks.append({"name": "codex", "ok": installed, "detail": detail})
     overall_ok = checks[0]["ok"] and checks[2]["ok"]
     return {
         "ok": overall_ok,
-        "fully_installed": checks[0]["ok"] and checks[1]["ok"] and checks[2]["ok"],
+        "fully_installed": overall_ok and bool(configured or (installed and wired)) and bool(resolved_cli),
         "checks": checks,
     }

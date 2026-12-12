@@ -229,7 +229,7 @@ class SecondHalfPrimitivesTests(unittest.TestCase):
         migrated = Notebook(legacy_path)
         a = migrated.remember(title="Rule", quote="Keep port 9000.", source="t1", at="2026-01-01T00:00:00Z")
         b = migrated.remember(title="Rule", quote="Switch to port 9001.", source="t2", replaces=a["id"], at="2026-01-02T00:00:00Z")
-        rev = migrated.revert(b["id"], reason="rollback")
+        rev = migrated.revert(b["id"], reason="rollback", at="2026-01-02T12:00:00Z")
         self.assertEqual(rev["restored"]["id"], a["id"])
         # Critical P0 regression guard: A -> B -> revert(B) -> C must succeed on migrated legacy DBs too!
         c = migrated.remember(title="Rule", quote="Switch to port 9002.", source="t3", replaces=a["id"], at="2026-01-03T00:00:00Z")

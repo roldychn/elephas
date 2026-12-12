@@ -596,6 +596,7 @@ def evaluate_mode(
     engine,
     max_tokens,
     disable_thinking,
+    prepared=None,
 ):
     sys_history = (
         "You are a factual engineering assistant. Answer strictly from the project context below. "
@@ -647,22 +648,31 @@ def evaluate_mode(
                 {"role": "user", "content": f"RETRIEVED NOTES:\n{ctx}\n\nQUESTION: {case['query']}"},
             ]
         else:
-            resumed, ret_ms = retrieve_resume(
-                case["query"],
-                summary=compaction_summary,
-                elephas_url=elephas_url,
-                book=book,
-                engine=engine,
-                budget=1500,
-            )
-            ret_count = len(resumed["context_pack"]["evidence"])
+            if prepared is not None:
+                row = prepared[case["id"]]
+                if row["query"] != case["query"]:
+                    raise ValueError(f"Prepared query mismatch for {case['id']}")
+                brief = row["brief"]
+                ret_count = len(row["matched"])
+                ret_ms = row["elapsed_ms"]
+            else:
+                resumed, ret_ms = retrieve_resume(
+                    case["query"],
+                    summary=compaction_summary,
+                    elephas_url=elephas_url,
+                    book=book,
+                    engine=engine,
+                    budget=1500,
+                )
+                ret_count = len(resumed["context_pack"]["evidence"])
+                brief = resumed["resume_brief"]
             messages = [
                 {"role": "system", "content": sys_pack},
                 {
                     "role": "user",
                     "content": (
                         f"COMPACTED SESSION SUMMARY (may be incomplete):\n{compaction_summary}\n\n"
-                        f"ELEPHAS VERIFIED RECOVERY:\n{resumed['resume_brief']}\n\n"
+                        f"ELEPHAS VERIFIED RECOVERY:\n{brief}\n\n"
                         f"QUESTION: {case['query']}"
                     ),
                 },

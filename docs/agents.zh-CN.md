@@ -130,6 +130,6 @@ Elephas v0.3.0 新增了一套专门减少 **Compacting 干扰** 与 **长上下
 
 ### Claude Code / Codex / Antigravity / 本地模型统一接入
 
-如需自动化的 `PreCompact`、`SessionStart[compact]` 与 `PostToolUse`（`obs://` 大输出无损外置）Hooks，请直接参考[零摩擦抗压缩 Hooks 配置指南](hooks.zh-CN.md)并复制 `integrations/claude-code/settings.json`。
+按[配置指南](hooks.zh-CN.md)安装 Codex 或 Claude Code 钩子。工具输出可能包含隐私内容，只有启用 `--archive-tools` 才会安装自动归档钩子。其他 MCP 客户端可显式调用上述工具。
 
-使用 `claude mcp add elephas -- uvx elephas-mcp`、`codex mcp add elephas -- uvx elephas-mcp`（或本机安装后的 `elephas mcp`） 或在 Antigravity / Cursor 的 MCP JSON 中指向同一份 SQLite（纯 CPU 零显存，或通过 SSH 指向 DGX Spark `--gpu`），即可跨 Agent 共享同一份零失真记忆面。对于 8k–16k 窗口的受限本地小模型，可将 `context_pack` / `resume` 的 `token_budget` 设为 `512`–`900`。
+小窗口可先用 `resume(task="...", token_budget=512, brief_only=true)`，只请求恢复简报。完整结果里的 `deferred` 会列出放不下的证据，`fetch_evidence` 可取回原话。字面匹配可能漏掉跨语言表达、否定和单位变化。遇到 `contested_belief` 时先核对双方来源，避免将冲突当作定论。

@@ -1,0 +1,272 @@
+{
+  "runtime": {
+    "device": "NVIDIA GB10",
+    "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
+    "activation_packer": "triton",
+    "reranker": "nvidia/Nemotron-3.5-Rerank-1B-NVFP4",
+    "rerank_precision": "NVFP4+MXFP8",
+    "rerank_device": "cuda:0",
+    "min_rerank_logit": -3.73,
+    "min_image_cosine": 0.2
+  },
+  "indexed_notes": 12,
+  "summary": {
+    "in_domain_text_top1_calibrated": "9/9",
+    "in_domain_text_top1_uncalibrated": "9/9",
+    "in_domain_avg_hits_calibrated": 1,
+    "in_domain_avg_hits_uncalibrated": 7,
+    "ood_text_clean_abstentions_calibrated": "12/12",
+    "ood_text_false_positives_uncalibrated": "12/12",
+    "ood_override_all_tagged": "12/12",
+    "single_note_in_domain_hit": true,
+    "single_note_ood_abstained": true,
+    "image_in_domain_top1": "4/4",
+    "image_ood_clean_abstentions": "4/4",
+    "median_query_ms": 73.5
+  },
+  "in_domain_text": [
+    {
+      "query": "What paper size did we choose for print?",
+      "expected_title": "Print format",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.5904,
+      "top1_relevance": "medium",
+      "latency_ms": 71.5
+    },
+    {
+      "query": "What material for the hardcover binding?",
+      "expected_title": "Cover material",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.4238,
+      "top1_relevance": "high",
+      "latency_ms": 74.0
+    },
+    {
+      "query": "HTTP client retry and timeout setting",
+      "expected_title": "API timeout",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.5163,
+      "top1_relevance": "high",
+      "latency_ms": 71.8
+    },
+    {
+      "query": "When do SQLite backups run?",
+      "expected_title": "Database backup",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.5202,
+      "top1_relevance": "high",
+      "latency_ms": 69.8
+    },
+    {
+      "query": "调试日志要保留多少天，有什么条件？",
+      "expected_title": "日志保留策略",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.4609,
+      "top1_relevance": "high",
+      "latency_ms": 80.3
+    },
+    {
+      "query": "Python 代码检查工具和规则是什么？",
+      "expected_title": "代码格式化",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.5441,
+      "top1_relevance": "high",
+      "latency_ms": 78.1
+    },
+    {
+      "query": "Can we retag an already published release?",
+      "expected_title": "Release checklist",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.4772,
+      "top1_relevance": "high",
+      "latency_ms": 70.5
+    },
+    {
+      "query": "paper size",
+      "expected_title": "Print format",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.6245,
+      "top1_relevance": "medium",
+      "latency_ms": 24.2
+    },
+    {
+      "query": "日志归档",
+      "expected_title": "日志保留策略",
+      "calibrated_top1_ok": true,
+      "calibrated_count": 1,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.5906,
+      "top1_relevance": "medium",
+      "latency_ms": 73.5
+    }
+  ],
+  "ood_text": [
+    {
+      "query": "What coffee beans and roast level do I prefer?",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8238,
+      "latency_ms": 74.2
+    },
+    {
+      "query": "Which airline loyalty program should we use?",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8729,
+      "latency_ms": 70.9
+    },
+    {
+      "query": "Recommend a sourdough bread hydration percentage",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8508,
+      "latency_ms": 71.8
+    },
+    {
+      "query": "Kubernetes ingress TLS certificate renewal steps",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8026,
+      "latency_ms": 71.4
+    },
+    {
+      "query": "我最喜欢喝什么产地的手冲咖啡？",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8686,
+      "latency_ms": 75.8
+    },
+    {
+      "query": "周末去京都旅游的酒店预订偏好是什么？",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8478,
+      "latency_ms": 79.7
+    },
+    {
+      "query": "帮我查一下信用卡积分兑换里程规则",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.845,
+      "latency_ms": 77.6
+    },
+    {
+      "query": "How do I tune PostgreSQL autovacuum_naptime?",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8068,
+      "latency_ms": 77.1
+    },
+    {
+      "query": "What is the Wi-Fi password for the guest room?",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8633,
+      "latency_ms": 74.9
+    },
+    {
+      "query": "React server components hydration mismatch fix",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8287,
+      "latency_ms": 77.3
+    },
+    {
+      "query": "Favorite weekend cycling route",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.8857,
+      "latency_ms": 70.6
+    },
+    {
+      "query": "今年冬天买哪款羽绒服比较好？",
+      "calibrated_abstained": true,
+      "calibrated_count": 0,
+      "uncalibrated_count": 7,
+      "top1_logit": -3.871,
+      "latency_ms": 73.0
+    }
+  ],
+  "images": [
+    {
+      "kind": "in_domain",
+      "query": "Portrait of a woman in an orange space suit",
+      "ok": true,
+      "count": 1,
+      "top1_cosine": 0.5723
+    },
+    {
+      "kind": "in_domain",
+      "query": "穿橙色宇航服的女性肖像",
+      "ok": true,
+      "count": 1,
+      "top1_cosine": 0.61
+    },
+    {
+      "kind": "in_domain",
+      "query": "A screenshot of a notebook website with a search bar and navigation",
+      "ok": true,
+      "count": 1,
+      "top1_cosine": 0.2411
+    },
+    {
+      "kind": "in_domain",
+      "query": "带搜索栏的笔记网页截图",
+      "ok": true,
+      "count": 1,
+      "top1_cosine": 0.2165
+    },
+    {
+      "kind": "ood",
+      "query": "A sleeping tabby cat on a wooden windowsill",
+      "abstained": true,
+      "count": 0
+    },
+    {
+      "kind": "ood",
+      "query": "Espresso pouring into a ceramic cup",
+      "abstained": true,
+      "count": 0
+    },
+    {
+      "kind": "ood",
+      "query": "Kubernetes ingress TLS certificate renewal steps",
+      "abstained": true,
+      "count": 0
+    },
+    {
+      "kind": "ood",
+      "query": "我最喜欢喝什么产地的手冲咖啡？",
+      "abstained": true,
+      "count": 0
+    }
+  ],
+  "execution_note": "Reused a loaded Semantic engine. Load time excluded. Other GPU work was running."
+}

@@ -31,6 +31,10 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python examples/agent_memory.py
       - run: elephas doctor --json
+      - run: elephas-mcp rescue --json
+      - run: python examples/check_budget.py
+      - run: python examples/replay_compaction.py
+      - run: python scripts/build_replay.py --check
   release-package:
     runs-on: ubuntu-latest
     steps:

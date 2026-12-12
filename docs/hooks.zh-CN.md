@@ -1,91 +1,43 @@
-# 零摩擦抗压缩 Hooks 配置指南（Claude Code & Codex）
+# 压缩后恢复项目决定
 
-[English](hooks.md) · [Agent 接入文档](agents.zh-CN.md) · [README](../README.zh-CN.md)
+[English](hooks.md) · [Agent 工具](agents.zh-CN.md) · [逐题评测](benchmarks/recovery.md)
 
-MCP 工具让 Agent 具备显式记忆能力（`remember`、`context_pack`、`revert_memory`、`resume`、`spill_observation`、`expand_observation`）；配合 **生命周期 Hooks**，无需手工记着在 `/compact` 前后调用工具，整套抗压缩闭环全自动运行。
+每个客户端选一种接入方式即可。需要 Python 3.11 以上、SQLite FTS5 和 [uv](https://docs.astral.sh/uv/)。先运行 `uv tool install --upgrade elephas-mcp`，确认客户端能在 PATH 找到 `elephas` 和 `uvx`。修改配置后重启客户端。
 
-## 60 秒接入 Claude Code
-
-1. 安装 Elephas（纯 CPU、`0 VRAM`，任意笔记本即可运行）：
+## Codex
 
 ```sh
-uv tool install elephas-mcp
-claude mcp add elephas -- elephas-mcp
+elephas install codex --project . --db .elephas/notebook.sqlite --hooks --guide --dry-run --json
+elephas install codex --project . --db .elephas/notebook.sqlite --hooks --guide
+codex mcp get elephas
+elephas --db .elephas/notebook.sqlite hook doctor
 ```
 
-2. 一行自动安装并自检（写前自动备份原有 `settings.json`、保留你已有的全部 Hooks 与权限、支持 `--uninstall` 无痕卸载）：
+这会在项目的 `.codex/config.toml` 和 `AGENTS.md` 写入可移除的配置块。先检查命令，再在可信项目里通过 `/hooks` 确认 [Codex 钩子](https://developers.openai.com/codex/hooks)已获准。只用 MCP 时省去 `--hooks`。不带 `--project` 时，安装器使用 `$CODEX_HOME/config.toml` 或 `~/.codex/config.toml`，指南仍放在当前目录。也可用 `--config PATH` 指定文件。
+
+如果之前执行过 `codex mcp add`，安装器会保留等价的手工配置。命令或数据库不一致时先核对旧配置。避免在用户和项目两层重复注册。
+
+## Claude Code
 
 ```sh
-# 项目级（.claude/settings.json），加 --global 写入 ~/.claude/settings.json
-elephas install claude-code --guide
-
-# 一键自检数据库、Hook 配置与全闭环演练（~14 ms）
-elephas hook doctor
+claude mcp add elephas -- uvx elephas-mcp --db "$PWD/.elephas/notebook.sqlite"
+elephas install claude-code --db .elephas/notebook.sqlite --guide
+elephas --db .elephas/notebook.sqlite hook doctor
 ```
 
-也可以手动合并 [`integrations/claude-code/settings.json`](../integrations/claude-code/settings.json)：
+首行适用于 POSIX shell。Windows 下请替换成绝对路径。安装器默认管理 `.claude/settings.json` 和 `CLAUDE.md`。加 `--global` 可使用用户目录。共享仓库中的 [Claude Code 钩子](https://code.claude.com/docs/en/hooks)应先检查再启用。
 
-```json
-{
-  "hooks": {
-    "PreCompact": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "elephas hook pre-compact"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact|resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "elephas hook post-compact --budget 1400"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash|Read|Grep|WebFetch",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "elephas hook post-tool --threshold 4000"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+## 验证恢复
 
-> 提示：如需按项目隔离数据库，在 `elephas` 后加上 `--db .elephas/notebook.sqlite` 即可。
+1. 让 Agent 用 `remember(..., pinned=true)` 保存一条明确的要求，再用 `remember(..., replaces=receipt)` 记录更正。
+2. 压缩测试会话。`PreCompact` 保存检查点，标准输出可用于诊断。`SessionStart` 在压缩后或恢复会话时通过 `additionalContext` 返回简报。只有拿到摘要文本时，才会检查摘要里的旧值和遗漏。
+3. 让 Agent 引用当前规则和来源。请在宿主里核对钩子日志。Doctor 能检查文件并在临时数据库测试处理函数，无法证明宿主已经授权和执行。
 
-### 自动闭环原理
+Cursor、Windsurf、Cline、Hermes、Antigravity 及支持 MCP 的本地模型宿主可以注册 `uvx elephas-mcp`，再[显式调用 checkpoint 和 resume](agents.zh-CN.md)。自动化能力取决于客户端。
 
-1. **`PreCompact`**（`elephas hook pre-compact`）：读取 Claude Code 的 stdin JSON，在压缩前自动保存 Elephas `checkpoint`（保留既有已否定死胡同 `rejected` 与当前目标），并把所有常驻 `pinned` 硬约束输出到 stdout，提醒压缩器不得丢弃。
-2. **`SessionStart`（`matcher: "compact"`）**（`elephas hook post-compact`）：压缩完成后立即运行 `build_resume_pack`，拿最新核验记忆审计压缩摘要（拦截回退到旧草案或漏掉硬约束），以标准 `hookSpecificOutput.additionalContext` JSON 注入精简恢复简报。空库静默不注入任何噪音。
-3. **`PostToolUse`**（`elephas hook post-tool --threshold 4000`）：短输出与 Elephas 自身 MCP 调用直接跳过；超过 `4000` 字符的命令/文件/网页输出自动无损归档为 `obs://<id>` 句柄，并在上下文留下一句轻量提示，哪怕经历多轮 `/compact` 仍可随时用 `expand_observation("obs://<id>", query="...")` 精确展开原文。
+## 存储与卸载
 
-## Codex / Antigravity / 本地 Qwen 接入
-
-Codex 支持一键安装（`elephas install codex --guide`，可用 `--uninstall` 无痕撤销）或 `codex mcp add`；同时提供 Cursor（`integrations/cursor/mcp.json`）与 Hermes（`integrations/hermes/README.md`）配置配方：
-
-```sh
-codex mcp add elephas -- uvx elephas-mcp
-```
-
-在项目 `AGENTS.md` / `CLAUDE.md` 中加入 4 条轻量约定即可跨会话自动生效：
-
-```markdown
-- 关键架构决策、硬约束与例外条件使用 Elephas `remember(..., pinned=true)` 落盘。
-- 回滚实验决策时调用 `revert_memory(receipt, reason=...)`，不删历史证据链。
-- 长会话压缩前调用 `checkpoint(...)`；压缩后或新会话开场调用 `resume(task, summary=...)` 做漂移审计。
-- 大体量终端日志/报错通过 `spill_observation` 外置，需要细节时按 `expand_observation` 原样钻取。
-```
+- 默认数据库由使用同一 Elephas 目录的进程共享。不同信任范围使用不同的私有库。不要提交数据库、备份、对话或机器上的绝对路径。MCP 客户端能读取库内记录，也可能将原话发给模型。
+- 检查点可能包含最近的用户请求和下一步。最多扫描最后 512 KiB 的 120 行。拒绝留存的措辞只能尽力识别，私密会话请停用钩子。
+- 只有显式传入 `--archive-tools` 才安装工具输出归档钩子。它可能明文保存敏感内容。默认只接收超过 4,000 个字符、最多 2 MiB 的提取文本，保留原有空白和最近 5,000 条记录。钩子向宿主追加指针。自己管理消息列表时，可用 `fold_observations` 替换旧工具文本，保留结构化消息。
+- 在原安装命令中加入 `--uninstall --guide` 并保持相同范围。备份文件以 `.bak.<时间戳>` 结尾。Claude 单独注册的服务用 `claude mcp remove elephas` 移除。数据库会保留。

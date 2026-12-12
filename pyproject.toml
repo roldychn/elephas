@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "elephas-mcp"
-version = "0.5.1"
-description = "Calibrated, anti-compaction local multimodal agent memory over MCP (0-VRAM CPU to NVIDIA Blackwell NVFP4)"
+version = "0.6.0"
+description = "Local MCP memory for AI agents. Recover corrected decisions and pinned rules after context compaction."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

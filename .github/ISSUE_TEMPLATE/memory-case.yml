@@ -1,0 +1,28 @@
+name: A rule my agent forgot
+description: Share a small fictional case we can turn into a regression test.
+title: "[Recovery] "
+body:
+  - type: markdown
+    attributes:
+      value: Use invented names, values and paths. Leave out private chats, databases, tokens and real logs. English and Chinese are welcome.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Original decision and any corrections
+      placeholder: Use A5 for print. Keep the PDF at A4.
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What the handoff or client said
+      placeholder: Both editions are A4.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected recovery, observed result and how to reproduce
+      description: Include the Elephas version, client, CPU or GPU mode and approximate budget if known.
+    validations:
+      required: true

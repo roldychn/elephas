@@ -1,0 +1,296 @@
+{
+  "total": 36,
+  "kept": 36,
+  "within_budget": 36,
+  "both": 36,
+  "cases": [
+    {
+      "pin": 0,
+      "distractor_chars": 46,
+      "budget": 128,
+      "estimated": 108,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 46,
+      "budget": 256,
+      "estimated": 108,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 46,
+      "budget": 512,
+      "estimated": 108,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 1210,
+      "budget": 128,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 1210,
+      "budget": 256,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 1210,
+      "budget": 512,
+      "estimated": 431,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 9610,
+      "budget": 128,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 9610,
+      "budget": 256,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 0,
+      "distractor_chars": 9610,
+      "budget": 512,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 46,
+      "budget": 128,
+      "estimated": 109,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 46,
+      "budget": 256,
+      "estimated": 109,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 46,
+      "budget": 512,
+      "estimated": 109,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 1210,
+      "budget": 128,
+      "estimated": 115,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 1210,
+      "budget": 256,
+      "estimated": 115,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 1210,
+      "budget": 512,
+      "estimated": 432,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 9610,
+      "budget": 128,
+      "estimated": 115,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 9610,
+      "budget": 256,
+      "estimated": 115,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 1,
+      "distractor_chars": 9610,
+      "budget": 512,
+      "estimated": 115,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 46,
+      "budget": 128,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 46,
+      "budget": 256,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 46,
+      "budget": 512,
+      "estimated": 114,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 1210,
+      "budget": 128,
+      "estimated": 121,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 1210,
+      "budget": 256,
+      "estimated": 121,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 1210,
+      "budget": 512,
+      "estimated": 438,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 9610,
+      "budget": 128,
+      "estimated": 121,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 9610,
+      "budget": 256,
+      "estimated": 121,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 2,
+      "distractor_chars": 9610,
+      "budget": 512,
+      "estimated": 121,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 46,
+      "budget": 128,
+      "estimated": 118,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 46,
+      "budget": 256,
+      "estimated": 118,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 46,
+      "budget": 512,
+      "estimated": 118,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 1210,
+      "budget": 128,
+      "estimated": 124,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 1210,
+      "budget": 256,
+      "estimated": 124,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 1210,
+      "budget": 512,
+      "estimated": 442,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 9610,
+      "budget": 128,
+      "estimated": 124,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 9610,
+      "budget": 256,
+      "estimated": 124,
+      "within_budget": true,
+      "kept": true
+    },
+    {
+      "pin": 3,
+      "distractor_chars": 9610,
+      "budget": 512,
+      "estimated": 124,
+      "within_budget": true,
+      "kept": true
+    }
+  ]
+}

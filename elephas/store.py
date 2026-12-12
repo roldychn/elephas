@@ -126,6 +126,8 @@ def iso(value):
 
 def annotate(row):
     item = dict(row)
+    item.pop("_rowid", None)
+    contested = item.pop("_contested", False)
     item["pinned"] = bool(item.get("pinned", 0))
     item["recorded_at"] = iso(item["at"])
     raw_status = str(item.get("status") or "current")
@@ -135,12 +137,12 @@ def annotate(row):
     elif item.get("replaced_by") or raw_status == "superseded":
         item["status"] = "superseded"
         item["conflict_status"] = "superseded"
+    elif contested or raw_status == "contested":
+        item["status"] = "current"
+        item["conflict_status"] = "contested"
     elif item.get("reverted_child"):
         item["status"] = "current"
         item["conflict_status"] = "reverted_active"
-    elif raw_status == "contested":
-        item["status"] = "current"
-        item["conflict_status"] = "contested"
     else:
         item["status"] = "current"
         item["conflict_status"] = "authoritative" if item.get("role") == "owner" else "reference"
@@ -351,7 +353,12 @@ class Notebook:
             is_pinned = bool(pinned) if pinned is not None else False
             if replaces:
                 old = self.get(replaces, db)
-                if old["replaced_by"] or stamp <= old["at"] or old["role"] != role:
+                last_revert = db.execute(
+                    "SELECT MAX(at) FROM conflicts WHERE from_note=? AND edge_type='reverts'",
+                    (replaces,),
+                ).fetchone()[0]
+                if (old["status"] != "current" or stamp <= old["at"] or old["role"] != role
+                        or (last_revert is not None and stamp < last_revert)):
                     raise ValueError(
                         "A revision needs the current evidence, the same author role and a later date"
                     )
@@ -408,7 +415,44 @@ class Notebook:
                 item["conflict_warnings"] = conflict_warnings
             return item
 
-    select = """SELECT n.*, (SELECT id FROM notes c WHERE c.parent=n.id AND COALESCE(c.status,'current')!='reverted') AS replaced_by, (SELECT id FROM notes c WHERE c.parent=n.id AND COALESCE(c.status,'current')='reverted' ORDER BY c.at DESC LIMIT 1) AS reverted_child FROM notes n"""
+    # Both ends of a conflict stay contested while both are active. A new
+    # revision or a revert makes the old edge historical, without deleting it.
+    _select_template = """SELECT n.*,
+        (SELECT id FROM {table} c WHERE c.parent=n.id AND c.status!='reverted') AS replaced_by,
+        (SELECT id FROM {table} c WHERE c.parent=n.id AND c.status='reverted'
+            ORDER BY c.at DESC LIMIT 1) AS reverted_child,
+        EXISTS(SELECT 1 FROM conflicts e JOIN {table} other
+            ON other.id=CASE WHEN e.from_note=n.id THEN e.to_note ELSE e.from_note END
+            WHERE {date_filter}(e.from_note=n.id OR e.to_note=n.id) AND e.edge_type='contested_with'
+            AND other.status='current' AND NOT EXISTS (
+                SELECT 1 FROM {table} h WHERE h.parent=other.id AND h.status!='reverted'
+            )) AS _contested
+        FROM {table} n"""
+
+    select = _select_template.format(table="notes", date_filter="")
+
+    @classmethod
+    def select_at(cls, moment=None):
+        """Use the same dated revision graph for ranking, status and history."""
+        if moment is None:
+            return cls.select
+        # Only a parsed datetime's numeric timestamp is interpolated. Keeping
+        # positional parameters free preserves the FTS and vector join contracts.
+        t = timestamp(moment)
+        snapshot = f"""WITH dated AS (
+            SELECT rowid AS _rowid,id,title,quote,context,source,role,at,image,parent,pinned,
+                CASE WHEN status IN ('reverted','superseded') AND EXISTS (
+                    SELECT 1 FROM conflicts e WHERE e.from_note=notes.id AND e.at>{t}
+                    AND e.edge_type=CASE notes.status WHEN 'reverted' THEN 'restores' ELSE 'merged_into' END
+                ) THEN 'current' ELSE status END AS status
+            FROM notes WHERE at<={t}
+        ) """
+        return snapshot + cls._select_template.format(table="dated", date_filter=f"e.at<={t} AND ")
+
+    @staticmethod
+    def lex_join(moment=None):
+        key = "n._rowid" if moment is not None else "n.rowid"
+        return f" JOIN lex ON lex.rowid={key} WHERE lex MATCH ? AND "
 
     def get(self, uid, db=None):
         if db is None:
@@ -436,7 +480,9 @@ class Notebook:
             if target.get("status") == "reverted":
                 restored = self.get(target["parent"], db) if target.get("parent") else None
                 return {"reverted": target, "restored": restored, "already_reverted": True}
-            if target.get("replaced_by"):
+            if stamp < target["at"]:
+                raise ValueError("Cannot revert before a revision was recorded")
+            if target["status"] != "current":
                 raise ValueError("Only the active head revision can be reverted")
             db.execute("UPDATE notes SET status='reverted' WHERE id=?", (uid,))
             restored = None
@@ -446,12 +492,14 @@ class Notebook:
                 self._record_conflict_edge(db, pid, uid, "reverts", reason or "explicit_revert", stamp)
                 self._record_conflict_edge(db, uid, pid, "restores", reason or "explicit_revert", stamp)
                 restored = self.get(pid, db)
+            else:
+                self._record_conflict_edge(db, uid, uid, "restores", reason or "withdrawn", stamp)
             reverted = self.get(uid, db)
             return {
                 "reverted": reverted,
                 "restored": restored,
                 "reason": reason,
-                "history": self.history(restored["id"] if restored else uid),
+                "history": self.history(uid, db=db),
             }
 
     def list_conflicts(self, *, edge_type=None, limit=50):
@@ -479,7 +527,7 @@ class Notebook:
                 try:
                     item = self.get(uid, db)
                     if include_history:
-                        item["history"] = self.history(uid)
+                        item["history"] = self.history(uid, db=db)
                     items.append(item)
                 except KeyError:
                     missing.append(uid)
@@ -488,8 +536,9 @@ class Notebook:
     def spill_observation(self, content, *, tool_name="tool", session_id="", threshold_chars=1200, metadata=None, at=None):
         """Losslessly spill a bulky tool output into obs://<id> and return a 1-3 line compact stub."""
         raw = content or ""
-        if len(raw.encode("utf-8", errors="ignore")) > 2 * 1024 * 1024:
-            raw = raw[: 2 * 1024 * 1024] + "\n...[truncated at 2 MiB safety cap]"
+        if len(raw) > 2 * 1024 * 1024 or len(raw.encode("utf-8")) > 2 * 1024 * 1024:
+            return {"spilled": False, "reason": "exceeds_2_mib", "original_chars": len(raw),
+                    "saved_chars": 0}
         if len(raw) <= max(120, int(threshold_chars)):
             return {"spilled": False, "stub": raw, "saved_chars": 0}
         stamp = timestamp(at)
@@ -524,6 +573,9 @@ class Notebook:
         if row is None:
             raise KeyError(f"Observation not found: {clean}")
         full = row["content"]
+        start = max(0, int(offset))
+        size = max(1, int(limit))
+        excerpt = full
         if query and query.strip():
             terms = [t.casefold() for t in re.split(r"[\s,，。;；]+", query.strip()) if len(t) >= 2]
             lines = full.splitlines()
@@ -535,15 +587,8 @@ class Notebook:
                         matched.add(w)
             if matched:
                 excerpt = "\n".join(f"L{i+1}: {lines[i]}" for i in sorted(matched))
-                content = excerpt[: max(120, int(limit))]
-                truncated = len(excerpt) > len(content)
-            else:
-                content = full[offset : offset + max(120, int(limit))]
-                truncated = (offset + len(content)) < len(full)
-        else:
-            start = max(0, int(offset))
-            content = full[start : start + max(120, int(limit))]
-            truncated = (start + len(content)) < len(full)
+        content = excerpt[start : start + size]
+        truncated = start + len(content) < len(excerpt)
         return {
             "obs_id": clean,
             "handle": f"obs://{clean}",
@@ -551,34 +596,26 @@ class Notebook:
             "tool_name": row["tool_name"],
             "total_chars": len(full),
             "truncated": truncated,
+            "next_offset": start + len(content) if truncated else None,
             "content": content,
             "metadata": json.loads(row["metadata"] or "{}"),
         }
 
-    def history(self, uid):
-        with self.connect() as db:
-            db.execute("BEGIN")
-            root = self.get(uid, db)
-            while root["parent"]:
-                root = self.get(root["parent"], db)
-            nodes = [root]
-            seen = {root["id"]}
-            queue = [root["id"]]
-            while queue:
-                pid = queue.pop(0)
-                children = db.execute(
-                    self.select + " WHERE n.parent=? ORDER BY n.at ASC, n.id ASC",
-                    (pid,),
-                ).fetchall()
-                for row in children:
-                    child = annotate(row)
-                    if child["id"] not in seen:
-                        seen.add(child["id"])
-                        nodes.append(child)
-                        queue.append(child["id"])
-            nodes.sort(key=lambda r: (r["at"], r["id"]))
-            return nodes
-
+    def history(self, uid, *, as_of=None, db=None):
+        if db is None:
+            with self.connect() as conn:
+                conn.execute("BEGIN")
+                return self.history(uid, as_of=as_of, db=conn)
+        root = self.get(uid, db)
+        while root["parent"]:
+            root = self.get(root["parent"], db)
+        select = self.select_at(as_of)
+        rows = db.execute(select + " WHERE n.id=?", (root["id"],)).fetchall()
+        nodes = [annotate(row) for row in rows]
+        for parent in nodes:
+            children = db.execute(select + " WHERE n.parent=?", (parent["id"],))
+            nodes.extend(annotate(row) for row in children)
+        return sorted(nodes, key=lambda r: (r["at"], r["id"]))
 
     def save_checkpoint(
         self,
@@ -635,17 +672,14 @@ class Notebook:
             "recorded_at": iso(row["at"]),
         }
 
-    def latest_checkpoint(self, topic=None):
+    def latest_checkpoint(self, topic=None, *, as_of=None):
+        sql = "SELECT * FROM checkpoints WHERE at<=?"
+        args = [timestamp(as_of)]
+        if topic and topic.strip():
+            sql += " AND lower(topic)=lower(?)"
+            args.append(topic.strip())
         with self.connect() as db:
-            if topic and topic.strip():
-                row = db.execute(
-                    "SELECT * FROM checkpoints WHERE lower(topic)=lower(?) ORDER BY at DESC, id DESC LIMIT 1",
-                    (topic.strip(),),
-                ).fetchone()
-            else:
-                row = db.execute(
-                    "SELECT * FROM checkpoints ORDER BY at DESC, id DESC LIMIT 1"
-                ).fetchone()
+            row = db.execute(sql + " ORDER BY at DESC, rowid DESC LIMIT 1", args).fetchone()
         return self._format_checkpoint(row) if row is not None else None
 
     def list_checkpoints(self, limit=10):
@@ -662,7 +696,7 @@ class Notebook:
             return [
                 annotate(r)
                 for r in db.execute(
-                    self.select
+                    self.select_at(as_of)
                     + " WHERE "
                     + where
                     + " ORDER BY n.at DESC,n.id LIMIT ?",
@@ -675,6 +709,8 @@ class Notebook:
             item = self.get(uid, db)
             while item["parent"]:
                 item = self.get(item["parent"], db)
+            for node in self.history(item["id"], db=db):
+                db.execute("DELETE FROM conflicts WHERE from_note=? OR to_note=?", (node["id"], node["id"]))
             db.execute("DELETE FROM notes WHERE id=?", (item["id"],))
             db.execute(
                 "DELETE FROM assets WHERE NOT EXISTS (SELECT 1 FROM notes WHERE image=assets.hash)"
@@ -695,13 +731,14 @@ class Notebook:
         if scope not in {"all", "owner", "images"}:
             raise ValueError("Unknown search scope")
         terms, args = [], []
-        if not history or moment is not None:
+        if not history:
             t = timestamp(moment)
             terms.extend(
                 [
                     "n.at<=?",
                     "COALESCE(n.status,'current') NOT IN ('reverted','superseded')",
-                    "NOT EXISTS (SELECT 1 FROM notes c WHERE c.parent=n.id AND c.at<=? AND COALESCE(c.status,'current')!='reverted')",
+                    "NOT EXISTS (SELECT 1 FROM " + ("dated" if moment is not None else "notes")
+                    + " c WHERE c.parent=n.id AND c.at<=? AND c.status!='reverted')",
                 ]
             )
             args.extend([t, t])
@@ -731,7 +768,8 @@ class Notebook:
             raise ValueError("Invalid offset")
         where, args = self.filter(scope, history, as_of)
         if revisions:
-            where += " AND (n.parent IS NOT NULL OR EXISTS (SELECT 1 FROM notes c WHERE c.parent=n.id))"
+            table = "dated" if as_of is not None else "notes"
+            where += f" AND (n.parent IS NOT NULL OR EXISTS (SELECT 1 FROM {table} c WHERE c.parent=n.id))"
         if engine is not None and (query.strip() or picture is not None):
             engine.sync(self)
         if picture is not None:
@@ -743,7 +781,7 @@ class Notebook:
                 return [
                     annotate(r)
                     for r in db.execute(
-                        self.select
+                        self.select_at(as_of)
                         + " WHERE "
                         + where
                         + " ORDER BY n.at DESC,n.id LIMIT ? OFFSET ?",
@@ -752,7 +790,7 @@ class Notebook:
                 ]
             if picture is not None and engine is None:
                 rows = db.execute(
-                    self.select.replace("n.*,", "a.fingerprint,n.*,")
+                    self.select_at(as_of).replace("n.*,", "a.fingerprint,n.*,")
                     + " JOIN assets a ON a.hash=n.image WHERE "
                     + where
                     + " ORDER BY n.at DESC",
@@ -782,8 +820,8 @@ class Notebook:
             lexical = []
             if terms:
                 sql = (
-                    self.select
-                    + " JOIN lex ON lex.rowid=n.rowid WHERE lex MATCH ? AND "
+                    self.select_at(as_of)
+                    + self.lex_join(as_of)
                     + where
                     + " ORDER BY bm25(lex,4,3,1,0.5),n.at DESC,n.id LIMIT ?"
                 )
@@ -808,7 +846,7 @@ class Notebook:
                 return out
             return engine.rank(
                 db,
-                self.select,
+                self.select_at(as_of),
                 where,
                 args,
                 lexical,

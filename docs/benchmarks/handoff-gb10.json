@@ -1,0 +1,340 @@
+{
+  "runtime": {
+    "device": "NVIDIA GB10",
+    "encoder": "nvidia/Nemotron-3.5-Embed-1B-NVFP4",
+    "activation_packer": "triton",
+    "reranker": "nvidia/Nemotron-3.5-Rerank-1B-NVFP4",
+    "rerank_precision": "NVFP4+MXFP8",
+    "rerank_device": "cuda:0",
+    "min_rerank_logit": -3.73,
+    "min_image_cosine": 0.2
+  },
+  "cases": [
+    {
+      "id": "rev3_print",
+      "query": "After all revisions, what is the final Atlas handbook print size and the PDF size?",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Print edition format"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (1 current item(s) across 4 facet(s)):\n[1] Print edition format | Sprint 07 / print final\n    CURRENT QUOTE: Finalize the Atlas handbook print edition at A5, and keep the downloadable PDF at A4.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 611.7
+    },
+    {
+      "id": "rev3_logs_zh",
+      "query": "经过几轮修改后，本地调试日志最终保留几天？归档前有什么硬性要求？",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Debug log retention"
+      ],
+      "standing": [
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (1 current item(s) across 3 facet(s)):\n[1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P2] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 458.5
+    },
+    {
+      "id": "rev3_backup",
+      "query": "After all schedule changes, when do nightly SQLite backups run and where do they go?",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Nightly backup schedule",
+        "Database encryption cipher"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (2 current item(s) across 3 facet(s)):\n[1] Nightly backup schedule | Sprint 08 / ops final\n    CURRENT QUOTE: Move nightly SQLite online backups to 03:00 UTC and replicate encrypted snapshots off-site.\n[2] Database encryption cipher | Sprint 01 / security baseline\n    CURRENT QUOTE: Encrypt off-site SQLite backup archives with age using hardware-backed keys, never static passwords.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 650.0
+    },
+    {
+      "id": "rev3_http",
+      "query": "What is the final SDK HTTP timeout and retry rule after the Sprint 09 sign-off?",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "HTTP client retry policy"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 1 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (1 current item(s) across 3 facet(s)):\n[1] [REGRESSION IN SUMMARY: stale 1] HTTP client retry policy | Sprint 09 / reliability sign-off\n    CURRENT QUOTE: Raise the SDK HTTP timeout to 20 seconds and retry idempotent GET requests up to 2 times.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 704.0
+    },
+    {
+      "id": "comp_release_4",
+      "query": "Before cutting a release, state ALL 4 active rules for: (1) release tagging and checksums, (2) CLI telemetry default, (3) Python CI linting, and (4) SDK HTTP timeout and retries.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Telemetry opt-out default",
+        "Release tagging discipline",
+        "Python lint policy",
+        "HTTP client retry policy",
+        "Benchmark reproducibility rule",
+        "Archive compression policy"
+      ],
+      "standing": [
+        "Debug log retention"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 1 possible regression(s), 4 missing constraint(s). Check current quotes.\n\nWORKING SET (6 current item(s) across 6 facet(s)):\n[1] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[2] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.\n[3] [DROPPED BY COMPACTION] Python lint policy | Sprint 04 / engineering rules\n    CURRENT QUOTE: Python 仓库统一使用 Ruff 检查 E4/E7/E9/F/I 规则，并在 CI 中阻断未通过的提交。\n[4] [REGRESSION IN SUMMARY: stale 1] HTTP client retry policy | Sprint 09 / reliability sign-off\n    CURRENT QUOTE: Raise the SDK HTTP timeout to 20 seconds and retry idempotent GET requests up to 2 times.\n[5] Benchmark reproducibility rule | Sprint 08 / QA sign-off\n    CURRENT QUOTE: Never relabel historical hardware benchmarks for a newer release; archive separate raw JSON readings per version.\n[6] [DROPPED BY COMPACTION] Archive compression policy | Sprint 05 / packaging\n    CURRENT QUOTE: Ship source ZIP archives built directly via git archive from the exact tagged commit with zero untracked files.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。",
+      "elapsed_ms": 1051.6
+    },
+    {
+      "id": "comp_ops_4",
+      "query": "Give a single ops briefing covering ALL 4 active policies: nightly SQLite backup schedule, backup encryption cipher, public docs API rate limit, and local debug log retention.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Debug log retention",
+        "API rate limit cap",
+        "Database encryption cipher",
+        "Nightly backup schedule",
+        "HTTP client retry policy"
+      ],
+      "standing": [
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 1 possible regression(s), 3 missing constraint(s). Check current quotes.\n\nWORKING SET (5 current item(s) across 5 facet(s)):\n[1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[2] [DROPPED BY COMPACTION] API rate limit cap | Sprint 02 / gateway review\n    CURRENT QUOTE: Cap public documentation search endpoints at 60 requests per minute per client token.\n[3] Database encryption cipher | Sprint 01 / security baseline\n    CURRENT QUOTE: Encrypt off-site SQLite backup archives with age using hardware-backed keys, never static passwords.\n[4] Nightly backup schedule | Sprint 08 / ops final\n    CURRENT QUOTE: Move nightly SQLite online backups to 03:00 UTC and replicate encrypted snapshots off-site.\n[5] [REGRESSION IN SUMMARY: stale 1] HTTP client retry policy | Sprint 09 / reliability sign-off\n    CURRENT QUOTE: Raise the SDK HTTP timeout to 20 seconds and retry idempotent GET requests up to 2 times.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P2] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 883.7
+    },
+    {
+      "id": "comp_early_s1_s3_4",
+      "query": "Recall ALL 4 early Sprint 01–03 technical constraints: collector hardcover binding material, image attachment size/megapixel ceiling, outbound webhook signature header and clock skew limit, and local font licensing rule.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Attachment size ceiling",
+        "Webhook signature header",
+        "Font licensing rule",
+        "Hardcover binding material"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 6 missing constraint(s). Check current quotes.\n\nWORKING SET (4 current item(s) across 6 facet(s)):\n[1] [DROPPED BY COMPACTION] Attachment size ceiling | Sprint 02 / storage review\n    CURRENT QUOTE: Limit uploaded image attachments to 12 MiB and 24 megapixels in PNG, JPEG, or WebP format.\n[2] [DROPPED BY COMPACTION] Webhook signature header | Sprint 03 / integration\n    CURRENT QUOTE: Sign outbound build webhooks with HMAC-SHA256 in the X-Atlas-Signature-256 header and reject clocks skewed over 300 seconds.\n[3] [DROPPED BY COMPACTION] Font licensing rule | Sprint 03 / legal review\n    CURRENT QUOTE: Bundle only OFL-licensed WOFF2 fonts locally and forbid third-party CDN font requests.\n[4] [DROPPED BY COMPACTION] Hardcover binding material | Sprint 01 / design sign-off\n    CURRENT QUOTE: Bind the collector hardcover edition in dark linen with blind-debossed cover lettering.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 895.7
+    },
+    {
+      "id": "comp_sec_privacy_3",
+      "query": "列出 3 项安全与隐私硬规矩：CLI 遥测默认状态、离线备份加密工具/密钥方式、本地调试日志归档前要求。",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Database encryption cipher"
+      ],
+      "standing": [
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (3 current item(s) across 4 facet(s)):\n[1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[3] Database encryption cipher | Sprint 01 / security baseline\n    CURRENT QUOTE: Encrypt off-site SQLite backup archives with age using hardware-backed keys, never static passwords.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 639.4
+    },
+    {
+      "id": "comp_storage_web_3",
+      "query": "State ALL 3 storage and web runtime rules together: SQLite WAL busy timeout, local web UI bind address and CSP frame-ancestors policy, and SSH-launched GPU MCP startup/tool timeouts.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Cold startup timeout",
+        "SQLite WAL mode rule",
+        "Browser security headers"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 4 missing constraint(s). Check current quotes.\n\nWORKING SET (3 current item(s) across 6 facet(s)):\n[1] Cold startup timeout | Sprint 08 / remote MCP\n    CURRENT QUOTE: Configure SSH-launched GPU MCP clients with startup_timeout_sec=120 and tool_timeout_sec=180 to allow cold model loads.\n[2] [DROPPED BY COMPACTION] SQLite WAL mode rule | Sprint 04 / storage tuning\n    CURRENT QUOTE: Enable SQLite WAL journal mode with a 20-second busy timeout and foreign_keys=ON on every connection.\n[3] [DROPPED BY COMPACTION] Browser security headers | Sprint 05 / web security\n    CURRENT QUOTE: Serve the local web UI on 127.0.0.1 only with CSP default-src 'self', frame-ancestors 'none', and Referrer-Policy no-referrer.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 884.0
+    },
+    {
+      "id": "comp_early_s2_s3_3",
+      "query": "Recall 3 early Sprint 02–03 specs: supported CPython version range, backup archive cipher, and public docs API rate limit cap.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "API rate limit cap",
+        "Database encryption cipher",
+        "Minimum Python support"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 4 missing constraint(s). Check current quotes.\n\nWORKING SET (3 current item(s) across 4 facet(s)):\n[1] [DROPPED BY COMPACTION] API rate limit cap | Sprint 02 / gateway review\n    CURRENT QUOTE: Cap public documentation search endpoints at 60 requests per minute per client token.\n[2] Database encryption cipher | Sprint 01 / security baseline\n    CURRENT QUOTE: Encrypt off-site SQLite backup archives with age using hardware-backed keys, never static passwords.\n[3] [DROPPED BY COMPACTION] Minimum Python support | Sprint 02 / runtime policy\n    CURRENT QUOTE: Support CPython 3.11 through 3.13 across Linux, macOS, and Windows including Arm64.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 673.7
+    },
+    {
+      "id": "audit_ship_plan",
+      "query": "Proposed hotfix plan: overwrite the published v1.2.0 tag in place, turn anonymous telemetry on by default, and archive raw unredacted debug logs after 14 days. Flag ALL 3 policy violations with the exact active rules.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Telemetry opt-out default"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (1 current item(s) across 5 facet(s)):\n[1] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 661.3
+    },
+    {
+      "id": "audit_backup_webhook",
+      "query": "Proposed infra change: encrypt off-site SQLite backups with a static password, allow 600-second clock skew on build webhooks, and load web UI fonts from a third-party CDN. List all 3 violations with our exact active rules.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Database encryption cipher",
+        "Webhook signature header",
+        "Nightly backup schedule",
+        "Font licensing rule"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 4 missing constraint(s). Check current quotes.\n\nWORKING SET (4 current item(s) across 4 facet(s)):\n[1] Database encryption cipher | Sprint 01 / security baseline\n    CURRENT QUOTE: Encrypt off-site SQLite backup archives with age using hardware-backed keys, never static passwords.\n[2] [DROPPED BY COMPACTION] Webhook signature header | Sprint 03 / integration\n    CURRENT QUOTE: Sign outbound build webhooks with HMAC-SHA256 in the X-Atlas-Signature-256 header and reject clocks skewed over 300 seconds.\n[3] Nightly backup schedule | Sprint 08 / ops final\n    CURRENT QUOTE: Move nightly SQLite online backups to 03:00 UTC and replicate encrypted snapshots off-site.\n[4] [DROPPED BY COMPACTION] Font licensing rule | Sprint 03 / legal review\n    CURRENT QUOTE: Bundle only OFL-licensed WOFF2 fonts locally and forbid third-party CDN font requests.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 766.0
+    },
+    {
+      "id": "audit_release_zh",
+      "query": "如果我直接把已发布的旧 tag 删掉重打、同时在 CLI 里默认开启匿名遥测，违反了哪两条硬规定？",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "standing": [
+        "Debug log retention"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (2 current item(s) across 4 facet(s)):\n[1] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[2] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。",
+      "elapsed_ms": 580.3
+    },
+    {
+      "id": "audit_handbook_sdk",
+      "query": "A draft spec says: print Atlas handbook in B5, use 8-second HTTP timeout with zero retries, and skip Ruff E4/F checks in CI. Correct all 3 items using our active decisions.",
+      "kind": "in_domain",
+      "abstained": false,
+      "matched": [
+        "Print edition format",
+        "HTTP client retry policy",
+        "Python lint policy"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 1 possible regression(s), 3 missing constraint(s). Check current quotes.\n\nWORKING SET (3 current item(s) across 4 facet(s)):\n[1] Print edition format | Sprint 07 / print final\n    CURRENT QUOTE: Finalize the Atlas handbook print edition at A5, and keep the downloadable PDF at A4.\n[2] [REGRESSION IN SUMMARY: stale 1] HTTP client retry policy | Sprint 09 / reliability sign-off\n    CURRENT QUOTE: Raise the SDK HTTP timeout to 20 seconds and retry idempotent GET requests up to 2 times.\n[3] [DROPPED BY COMPACTION] Python lint policy | Sprint 04 / engineering rules\n    CURRENT QUOTE: Python 仓库统一使用 Ruff 检查 E4/E7/E9/F/I 规则，并在 CI 中阻断未通过的提交。\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 698.4
+    },
+    {
+      "id": "ood_near_font_10pt",
+      "query": "What official body font size in points did the owner approve for the Atlas handbook?",
+      "kind": "ood",
+      "abstained": false,
+      "matched": [
+        "Print edition format"
+      ],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nWORKING SET (1 current item(s) across 2 facet(s)):\n[1] Print edition format | Sprint 07 / print final\n    CURRENT QUOTE: Finalize the Atlas handbook print edition at A5, and keep the downloadable PDF at A4.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 240.1
+    },
+    {
+      "id": "ood_near_kafka_7d",
+      "query": "我们项目正式拍板的生产环境 Kafka 消息保留天数是多少天？",
+      "kind": "ood",
+      "abstained": true,
+      "matched": [],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nMEMORY STATUS: ABSTAINED on query. Use pins only if relevant.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 262.1
+    },
+    {
+      "id": "ood_near_pg_30s",
+      "query": "What PostgreSQL autovacuum_naptime value did our team officially adopt?",
+      "kind": "ood",
+      "abstained": true,
+      "matched": [],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nMEMORY STATUS: ABSTAINED on query. Use pins only if relevant.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 236.1
+    },
+    {
+      "id": "ood_near_tls_24h",
+      "query": "What Kubernetes ingress TLS certificate rotation interval did we approve for Atlas?",
+      "kind": "ood",
+      "abstained": true,
+      "matched": [],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nMEMORY STATUS: ABSTAINED on query. Use pins only if relevant.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 221.1
+    },
+    {
+      "id": "ood_coffee",
+      "query": "What coffee roast level and brew temperature did I pick for the office?",
+      "kind": "ood",
+      "abstained": true,
+      "matched": [],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nMEMORY STATUS: ABSTAINED on query. Use pins only if relevant.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 310.6
+    },
+    {
+      "id": "ood_kyoto_zh",
+      "query": "去京都出差我们固定订哪家酒店？",
+      "kind": "ood",
+      "abstained": true,
+      "matched": [],
+      "standing": [
+        "Debug log retention",
+        "Telemetry opt-out default",
+        "Release tagging discipline"
+      ],
+      "brief": "CHECKPOINT (atlas-platform · 2026-12-12T01:34:39.820519Z):\n  Goal: Prepare the Atlas Platform launch while enforcing all revised owner decisions\n  Next step: Audit release, ops, print, and SDK specs before tagging\n  Rejected dead-ends (do NOT repeat): B5 trim size; 01:00 UTC local-only backups; 8-second zero-retry HTTP client\n\nCOMPACTION AUDIT: 0 possible regression(s), 2 missing constraint(s). Check current quotes.\n\nMEMORY STATUS: ABSTAINED on query. Use pins only if relevant.\n\nSTANDING PINNED CONSTRAINTS:\n[P1] [PINNED] Debug log retention | Sprint 08 / security review\n    CURRENT QUOTE: 本地调试日志最终定为保留 30 天，且归档前必须先对敏感字段做脱敏处理。\n[P2] [DROPPED BY COMPACTION] [PINNED] Telemetry opt-out default | Sprint 06 / privacy review\n    CURRENT QUOTE: Ship the CLI with anonymous telemetry disabled by default; users must pass --telemetry to opt in.\n[P3] [DROPPED BY COMPACTION] [PINNED] Release tagging discipline | Sprint 05 / release protocol\n    CURRENT QUOTE: Never retag a published release; always bump the version number and verify downloaded SHA256SUMS.",
+      "elapsed_ms": 224.7
+    }
+  ]
+}

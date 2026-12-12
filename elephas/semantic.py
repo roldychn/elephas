@@ -329,7 +329,7 @@ class Semantic:
         with self.lock, book.connect() as db:
             db.execute("BEGIN")
             sql = (
-                book.select.replace("n.*,", "v.value,n.*,")
+                book.select_at(as_of).replace("n.*,", "v.value,n.*,")
                 + " LEFT JOIN vectors v ON v.note=n.id AND v.model=? WHERE "
                 + where
             )
@@ -370,8 +370,8 @@ class Semantic:
                 lexical = []
                 if terms:
                     lex_sql = (
-                        book.select
-                        + " JOIN lex ON lex.rowid=n.rowid WHERE lex MATCH ? AND "
+                        book.select_at(as_of)
+                        + book.lex_join(as_of)
                         + where
                         + " ORDER BY bm25(lex,4,3,1,0.5),n.at DESC,n.id"
                     )

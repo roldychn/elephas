@@ -13,7 +13,7 @@ def _version() -> str:
     try:
         return pkg_version("elephas-mcp")
     except PackageNotFoundError:
-        return "0.5.1"
+        return "0.6.0"
 
 
 def home():
@@ -38,6 +38,10 @@ def main(argv=None):
         help="SQLite notebook path (demo uses a separate sample notebook)",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
+    rescue = sub.add_parser("rescue", help="try a stale summary against a disposable local notebook")
+    rescue.add_argument("--summary", help="try your own backup schedule summary")
+    rescue.add_argument("--budget", type=int, default=256)
+    rescue.add_argument("--json", action="store_true")
     doctor = sub.add_parser(
         "doctor", help="identify the GPU runtime and test packed NVFP4"
     )
@@ -153,7 +157,10 @@ def main(argv=None):
         "consolidate",
         help="CPU-only offline deduplication, conflict audit, and brief generation (dry-run by default)",
     )
-    con_cmd.add_argument("--apply", action="store_true", help="apply consolidation changes (default is dry-run)")
+    operations = con_cmd.add_mutually_exclusive_group()
+    operations.add_argument("--rollback", type=Path, metavar="MANIFEST")
+    con_cmd.add_argument("--manifest", type=Path, help="new rollback file for --apply")
+    operations.add_argument("--apply", action="store_true", help="apply consolidation changes (default is dry-run)")
     con_cmd.add_argument("--json", action="store_true")
     export = sub.add_parser("original")
     export.add_argument("id")
@@ -171,7 +178,7 @@ def main(argv=None):
     hook.add_argument("--topic", help="explicit checkpoint/resume topic name")
     hook.add_argument("--budget", type=int, default=1400, help="token budget for post-compact brief")
     hook.add_argument("--threshold", type=int, default=4000, help="char threshold for post-tool obs:// spill")
-    hook.add_argument("--scope", choices=["all", "owner"], default="all")
+    hook.add_argument("--scope", choices=["all", "owner"], default="owner")
     hook.add_argument("--settings", type=Path, help="explicit Claude Code settings.json path for doctor")
     hook.add_argument("--json", action="store_true", help="JSON output (for hook doctor)")
     inst = sub.add_parser(
@@ -179,6 +186,9 @@ def main(argv=None):
         help="safely install or uninstall Elephas hooks/MCP config for claude-code or codex",
     )
     inst.add_argument("target", choices=["claude-code", "codex"])
+    inst.add_argument("--hooks", action="store_true", help="enable Codex lifecycle hooks (built in for Claude Code)")
+    inst.add_argument("--archive-tools", action="store_true", help="opt in to local retention of large tool outputs")
+    inst.add_argument("--db", type=Path, default=argparse.SUPPRESS)
     inst.add_argument("--project", type=Path, help="project directory (default: current directory)")
     inst.add_argument("--global", dest="global_scope", action="store_true", help="write to user home config (~/.claude)")
     inst.add_argument("--config", type=Path, help="explicit Codex config.toml path")
@@ -199,6 +209,20 @@ def main(argv=None):
 
 
 def run(a):
+    if a.cmd == "rescue":
+        from .rescue import SUMMARIES, replay
+
+        if a.summary is not None and not a.summary.strip():
+            raise ValueError("Please supply a non-empty summary")
+        result = replay(a.summary or SUMMARIES["stale"], budget=a.budget)
+        if a.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print("Disposable demo · SQLite · no model calls")
+            print(f"\nIncoming summary\n  {result['summary']}\n")
+            print(result["brief"])
+            print(f"\nEstimated brief size {result['estimated_tokens']} / {result['budget']} tokens")
+        return
     if a.cmd == "doctor":
         from .doctor import doctor
 
@@ -221,6 +245,54 @@ def run(a):
         )
         payload = result if a.json else result["chunks"]
         print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    if a.cmd == "install":
+        from .install import install_claude_code, install_codex
+
+        if a.global_scope and a.project:
+            raise ValueError("Choose one of --global and --project")
+        if a.db is not None:
+            a.db = a.db.expanduser().resolve()
+        if a.target == "claude-code":
+            res = install_claude_code(
+                project_dir=a.project,
+                global_scope=a.global_scope,
+                archive_tools=a.archive_tools,
+                db_path=a.db,
+                budget=a.budget,
+                threshold=a.threshold,
+                guide=a.guide,
+                dry_run=a.dry_run,
+                uninstall=a.uninstall,
+            )
+        else:
+            res = install_codex(
+                config_path=a.config,
+                hooks=a.hooks or a.archive_tools,
+                archive_tools=a.archive_tools,
+                budget=a.budget,
+                threshold=a.threshold,
+                project_dir=a.project,
+                db_path=a.db,
+                guide=a.guide,
+                dry_run=a.dry_run,
+                uninstall=a.uninstall,
+            )
+        if a.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            target_path = res.get("settings_path") or res.get("config_path")
+            verb = ("Would update" if a.dry_run else "Updated") if res["changed"] else "Already up to date"
+            print(f"{verb} ({res['target']} {res['action']}): {target_path}")
+            if res.get("backup"):
+                print(f"  backup: {res['backup']}")
+            if res.get("guide"):
+                print(f"  guide:  {res['guide']['path']} (changed={res['guide']['changed']})")
+            if res.get("target") == "claude-code" and res.get("action") == "install":
+                if not res.get("cli_on_path"):
+                    print("  note:   `elephas` is not on PATH yet — run `uv tool install elephas-mcp` so hooks execute.")
+                if a.db is not None:
+                    print(f"  mcp:    keep MCP on the same DB: {res['mcp_match_command']}")
         return
     book = Notebook(
         a.db or home() / ("demo.sqlite" if a.cmd == "demo" else "notebook.sqlite")
@@ -351,7 +423,17 @@ def run(a):
     elif a.cmd == "consolidate":
         from .consolidate import consolidate
 
-        report = consolidate(book, dry_run=not a.apply)
+        if a.rollback:
+            from .consolidate import rollback_consolidation
+
+            report = rollback_consolidation(book, a.rollback)
+        else:
+            manifest = a.manifest
+            if a.apply and not manifest:
+                from uuid import uuid4
+
+                manifest = book.path.with_name(f"rollback-{uuid4().hex}.json")
+            report = consolidate(book, dry_run=not a.apply, manifest_path=manifest)
         print(json.dumps(report, ensure_ascii=False, indent=2))
     elif a.cmd == "original":
         _, data = book.asset(a.id)
@@ -361,44 +443,6 @@ def run(a):
         print(f"Indexed {engine.sync(book)} memories")
     elif a.cmd == "forget-chain":
         book.forget(a.id)
-    elif a.cmd == "install":
-        from .install import install_claude_code, install_codex
-
-        if a.target == "claude-code":
-            res = install_claude_code(
-                project_dir=a.project,
-                global_scope=a.global_scope,
-                db_path=a.db,
-                budget=a.budget,
-                threshold=a.threshold,
-                guide=a.guide,
-                dry_run=a.dry_run,
-                uninstall=a.uninstall,
-            )
-        else:
-            res = install_codex(
-                config_path=a.config,
-                project_dir=a.project,
-                db_path=a.db,
-                guide=a.guide,
-                dry_run=a.dry_run,
-                uninstall=a.uninstall,
-            )
-        if a.json:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-        else:
-            target_path = res.get("settings_path") or res.get("config_path")
-            verb = "Would update" if a.dry_run else ("Updated" if res["changed"] else "Already up to date")
-            print(f"{verb} ({res['target']} {res['action']}): {target_path}")
-            if res.get("backup"):
-                print(f"  backup: {res['backup']}")
-            if res.get("guide"):
-                print(f"  guide:  {res['guide']['path']} (changed={res['guide']['changed']})")
-            if res.get("target") == "claude-code" and res.get("action") == "install":
-                if not res.get("cli_on_path"):
-                    print("  note:   `elephas` is not on PATH yet — run `uv tool install elephas-mcp` so hooks execute.")
-                if a.db is not None:
-                    print(f"  mcp:    keep MCP on the same DB: {res['mcp_match_command']}")
     elif a.cmd == "hook":
         if a.event == "doctor":
             from .install import hook_doctor
@@ -437,7 +481,7 @@ def main_mcp(argv=None):
     """Direct stdio MCP entry point for `uvx elephas-mcp`."""
     raw = list(sys.argv[1:] if argv is None else argv)
     known = {
-        "doctor", "demo", "serve", "remember", "revise", "from-turn",
+        "doctor", "demo", "rescue", "serve", "remember", "revise", "from-turn",
         "recall", "pack", "checkpoint", "resume", "history", "revert", "expand", "consolidate", "original",
         "index", "forget-chain", "hook", "install", "mcp",
     }

@@ -33,7 +33,7 @@ _STRUCTURAL_MARKER_RE = re.compile(
 
 
 def estimate_tokens(text):
-    """Conservative bilingual token estimator with zero external dependencies."""
+    """Approximate bilingual token estimator with zero external dependencies."""
     if not text:
         return 0
     cjk = len(_CJK_RE.findall(text))
@@ -105,26 +105,37 @@ def _content_terms(text):
 
 def _marker_present(marker, summary_lower):
     low = marker.casefold()
-    if low.isdigit() or re.fullmatch(r"[a-z]\d", low):
+    if re.fullmatch(r"[a-z0-9_.:-]+", low):
         return bool(
             re.search(rf"(?<![a-z0-9]){re.escape(low)}(?![a-z0-9])", summary_lower)
         )
     return low in summary_lower
 
 
-def _format_entry(label, item, repair_tag=None):
+def _format_entry(label, item, repair_tag=None, *, brief=False):
     parts = [f"status={item['status']}", f"recorded_at={item['recorded_at']}"]
     if item.get("relevance"):
         parts.append(f"relevance={item['relevance']}")
     if item.get("cautions"):
         parts.append("cautions=" + ",".join(item["cautions"]))
-    parts.append(f"source={item['source']}")
+    if brief:
+        parts = [item["source"]]
+        if item.get("cautions"):
+            parts.extend(item["cautions"])
+    else:
+        parts.append(f"source={item['source']}")
     prefix = f" {repair_tag}" if repair_tag else ""
+    if item.get("pinned"):
+        prefix += " [PINNED]"
+    if item.get("conflict_status") == "contested":
+        prefix += " [CONFLICT: ask before acting]"
+    if item.get("evidence_handle"):
+        prefix += " " + item["evidence_handle"]
     lines = [
         f"[{label}]{prefix} {item['title']} | " + " | ".join(parts),
         f"    CURRENT QUOTE: {item['quote']}",
     ]
-    if item.get("superseded_quotes"):
+    if not brief and item.get("superseded_quotes"):
         old = item["superseded_quotes"][-1]
         lines.append(
             f"    SUPERSEDED (do NOT use; {old['recorded_at']}): {old['quote']}"
@@ -132,30 +143,27 @@ def _format_entry(label, item, repair_tag=None):
     return "\n".join(lines)
 
 
-def _format_working_set(evidence, pinned_only, abstained, facets, repair_tags=None):
+def _format_working_set(evidence, pinned_only, abstained, facets, repair_tags=None, *, brief=False):
     repair_tags = repair_tags or {}
     if abstained and not pinned_only:
         return (
-            "MEMORY STATUS: ABSTAINED (no reliable matching memory found). "
-            "Tell the user this topic is not recorded; do not guess."
+            "MEMORY STATUS: ABSTAINED. No query evidence in this brief. Do not guess."
         )
     lines = []
     if abstained:
         lines.append(
-            "MEMORY STATUS: ABSTAINED on query-specific recall (no matching memory cleared the "
-            "relevance threshold). If the question asks about a topic not covered below, state it "
-            "is not recorded; do NOT answer an unrelated question from standing constraints."
+            "MEMORY STATUS: ABSTAINED on query. Use pins only if relevant."
         )
     else:
         lines.append(
-            f"VERIFIED WORKING SET ({len(evidence)} current item(s) across {len(facets)} facet(s)):"
+            f"WORKING SET ({len(evidence)} current item(s) across {len(facets)} facet(s)):"
         )
         for idx, item in enumerate(evidence, 1):
-            lines.append(_format_entry(str(idx), item, repair_tags.get(item["id"])))
+            lines.append(_format_entry(str(idx), item, repair_tags.get(item["id"]), brief=brief))
     if pinned_only:
-        lines.append("\nSTANDING PINNED CONSTRAINTS (always active):")
+        lines.append("\nSTANDING PINNED CONSTRAINTS:")
         for idx, item in enumerate(pinned_only, 1):
-            lines.append(_format_entry(f"P{idx}", item, repair_tags.get(item["id"])))
+            lines.append(_format_entry(f"P{idx}", item, repair_tags.get(item["id"]), brief=brief))
     return "\n".join(lines)
 
 
@@ -181,6 +189,8 @@ def build_context_pack(
     if not 1 <= max_items <= 30:
         raise ValueError("max_items must be between 1 and 30")
 
+    if view not in {"full", "compact"}:
+        raise ValueError("view must be full or compact")
     facets = split_facets(query)
     merged = {}
     matched_facets = {}
@@ -233,8 +243,8 @@ def build_context_pack(
         entry = dict(item)
         entry.pop("_lexical_rrf", None)
         entry["matched_facets"] = matched_facets.get(item["id"], [])
-        if include_revision_diffs and (item.get("parent") or item.get("reverted_child") or item.get("conflict_status") == "reverted_active"):
-            chain = book.history(item["id"])
+        if view == "full" and include_revision_diffs and (item.get("parent") or item.get("reverted_child") or item.get("conflict_status") == "reverted_active"):
+            chain = book.history(item["id"], as_of=as_of)
             prior = [
                 {
                     "id": r["id"],
@@ -250,31 +260,48 @@ def build_context_pack(
                 entry["superseded_quotes"] = prior
         return entry
 
-    evidence = []
-    used_tokens = 48
-    for item in ranked[:max_items]:
-        enriched = attach_diff(item)
-        cost = estimate_tokens(_format_entry("1", enriched)) + 4
-        if evidence and used_tokens + cost > token_budget:
-            continue
-        evidence.append(enriched)
-        used_tokens += cost
+    # Reserve space for standing rules first, even if they also matched
+    # the query. Measure the actual rendered string, including headings.
+    evidence, pinned_only, deferred = [], [], []
+    pins = book.pinned_current(scope=scope, as_of=as_of, limit=max_items + 1) if include_pinned else []
+    pin_ids = {row["id"] for row in pins[:max_items]}
+    candidates = [merged.get(row["id"], row) for row in pins[:max_items]]
+    candidates.extend(item for item in ranked if item["id"] not in pin_ids)
+    diffs = []
 
-    pinned_only = []
-    evidence_ids = {item["id"] for item in evidence}
-    if include_pinned:
-        for row in book.pinned_current(scope=scope, as_of=as_of, limit=max_items):
-            if row["id"] in evidence_ids:
-                continue
-            row["match_mode"] = "pinned"
-            row["relevance"] = "standing"
-            row["cautions"] = base_cautions(row)
-            enriched = attach_diff(row)
-            cost = estimate_tokens(_format_entry("P1", enriched)) + 4
-            if used_tokens + cost > token_budget:
-                break
-            pinned_only.append(enriched)
-            used_tokens += cost
+    def fits():
+        text = _format_working_set(evidence, pinned_only, not evidence, facets)
+        return estimate_tokens(text) <= token_budget
+
+    for item in candidates:
+        matched = item["id"] in merged
+        if matched and len(evidence) >= max_items:
+            break
+        entry = attach_diff(item)
+        if not matched:
+            entry.update(match_mode="pinned", relevance="standing", cautions=base_cautions(item))
+        if view == "compact":
+            entry.pop("context", None)
+            entry["full_chars"] = len(entry["quote"])
+            entry["evidence_handle"] = f"ev://{item['id']}"
+            if entry["full_chars"] > 160:
+                entry["quote"] = entry["quote"][:157].rstrip() + "..."
+        dest = evidence if matched else pinned_only
+        previous = entry.pop("superseded_quotes", None)
+        dest.append(entry)
+        if not fits():
+            dest.pop()
+            deferred.append({"handle": f"ev://{entry['id']}", "pinned": entry["pinned"]})
+        elif previous:
+            diffs.append((entry, previous))
+    # All current rules have priority over discarded prose, including
+    # drafts attached to a different pinned decision.
+    for entry, previous in diffs:
+        entry["superseded_quotes"] = previous
+        if not fits():
+            entry.pop("superseded_quotes")
+    if len(pins) > max_items and not any(row["id"] == pins[-1]["id"] for row in evidence):
+        deferred.append({"handle": f"ev://{pins[-1]['id']}", "pinned": True})
 
     abstained = len(evidence) == 0
     if not abstained:
@@ -287,15 +314,9 @@ def build_context_pack(
     else:
         confidence = "none"
 
-    if view == "compact":
-        for item in evidence + pinned_only:
-            full_q = item.get("quote", "")
-            item["full_chars"] = len(full_q)
-            item["evidence_handle"] = f"ev://{item['id']}"
-            if len(full_q) > 160:
-                item["quote"] = full_q[:157].rstrip() + "..."
     rendered = _format_working_set(evidence, pinned_only, abstained, facets)
     out = {
+        "deferred": deferred,
         "query": query,
         "facets": facets,
         "scope": scope,
@@ -310,6 +331,8 @@ def build_context_pack(
         ),
         "working_set": rendered,
     }
+    if any(item.get("conflict_status") == "contested" for item in evidence + pinned_only):
+        out["confidence"] = "contested"
     if view == "compact":
         out["disclosure_level"] = "L0_compact"
         out["drilldown_hint"] = "Call fetch_evidence([ev://...]) to inspect verbatim notes and history."
@@ -364,7 +387,7 @@ def audit_summary(
         stale_hits = []
         superseded = item.get("superseded_quotes")
         if superseded is None and (item.get("parent") or item.get("reverted_child") or item.get("conflict_status") == "reverted_active"):
-            chain = book.history(item["id"])
+            chain = book.history(item["id"], as_of=as_of)
             superseded = [
                 {
                     "id": r["id"],
@@ -385,7 +408,7 @@ def audit_summary(
         sem_score = sem_logits.get(item["id"])
         sem_ok = sem_score is not None and sem_min is not None and sem_score >= sem_min
 
-        if stale_hits and ((struct and struct_ratio < 0.5) or (not struct and term_ratio < 0.5)):
+        if stale_hits and ((struct and struct_miss) or (not struct and term_ratio < 0.5)):
             regressed.append(
                 {
                     "id": item["id"],
@@ -396,7 +419,8 @@ def audit_summary(
                     "source": item["source"],
                 }
             )
-        elif (struct and struct_ratio < 0.5) or (not sem_ok and term_ratio < 0.35):
+        elif (any(re.search(r"\d", m) or m.startswith("--") for m in struct_miss)
+              or (struct and struct_ratio < 0.5) or (not sem_ok and term_ratio < 0.35)):
             missing.append(
                 {
                     "id": item["id"],
@@ -448,11 +472,7 @@ def build_resume_pack(
         include_pinned=include_pinned,
         allow_low_confidence=allow_low_confidence,
     )
-    ckpt = (
-        book.latest_checkpoint(topic=topic)
-        if (topic or book.list_checkpoints(limit=1))
-        else None
-    )
+    ckpt = book.latest_checkpoint(topic=topic, as_of=as_of)
 
     audit = None
     repair_tags = {}
@@ -495,50 +515,65 @@ def build_resume_pack(
                 }
             )
 
-    sections = []
+    # The budget covers the entire text sent to the host. Keep complete
+    # quotes, then audit labels, then checkpoint fields and image receipts.
+    working_set = _format_working_set(
+        pack["evidence"], pack["pinned_constraints"], pack["abstained"], pack["facets"], brief=True,
+    )
+    omissions = []
+    if pack["deferred"]:
+        omissions.append("evidence")
+    if repair_tags:
+        tagged = _format_working_set(
+            pack["evidence"], pack["pinned_constraints"], pack["abstained"],
+            pack["facets"], repair_tags=repair_tags, brief=True,
+        )
+        if estimate_tokens(tagged) <= token_budget:
+            working_set = tagged
+        else:
+            omissions.append("audit labels")
+    sections = [working_set]
+
+    def add_section(text, *, before=False):
+        candidate = [text, *sections] if before else [*sections, text]
+        if estimate_tokens("\n\n".join(candidate)) > token_budget:
+            return False
+        sections[:] = candidate
+        return True
+
+    if pack["deferred"]:
+        first = next((x for x in pack["deferred"] if x["pinned"]), pack["deferred"][0])
+        label = "PINNED rule" if first["pinned"] else "Evidence"
+        add_section(f"{label} outside budget. Inspect {first['handle']} before acting.", before=True)
+    if repair_tags:
+        add_section(
+            f"COMPACTION AUDIT: {len(audit['regressed_to_superseded'])} possible regression(s), "
+            f"{len(audit['missing_constraints'])} missing constraint(s). Check current quotes.",
+            before=True,
+        )
     if ckpt is not None:
-        lines = [
-            f"CHECKPOINT ({ckpt['topic']} · {ckpt['recorded_at']}):",
-            f"  Goal: {ckpt['goal']}",
-        ]
+        lines = [f"CHECKPOINT ({ckpt['topic']} · {ckpt['recorded_at']}):", f"  Goal: {ckpt['goal']}"]
         if ckpt["next_step"]:
             lines.append(f"  Next step: {ckpt['next_step']}")
         if ckpt["rejected"]:
-            lines.append(
-                "  Rejected dead-ends (do NOT repeat): " + "; ".join(ckpt["rejected"])
-            )
+            lines.append("  Rejected dead-ends (do NOT repeat): " + "; ".join(ckpt["rejected"]))
         if ckpt["open_questions"]:
             lines.append("  Open questions: " + "; ".join(ckpt["open_questions"]))
-        sections.append("\n".join(lines))
-
-    # Inline compaction drift tags directly onto the single deduplicated working set!
-    working_set = _format_working_set(
-        pack["evidence"],
-        pack["pinned_constraints"],
-        pack["abstained"],
-        pack["facets"],
-        repair_tags=repair_tags,
-    )
-    if audit is not None and audit["drift_detected"]:
-        sections.append(
-            f"COMPACTION AUDIT: detected {len(audit['regressed_to_superseded'])} regression(s) "
-            f"and {len(audit['missing_constraints'])} dropped constraint(s) — repaired inline below."
-        )
-    sections.append(working_set)
-
-    if image_refs:
-        lines = [
-            "MATCHING IMAGE RECEIPTS (call original_image(receipt) if visual inspection is needed):"
-        ]
-        for img in image_refs:
-            lines.append(
-                f"  - {img['id']} | {img['title']} ({img['recorded_at']}): {img['quote']}"
-            )
-        sections.append("\n".join(lines))
-
+        for count in range(len(lines), 1, -1):
+            if add_section("\n".join(lines[:count]), before=True):
+                break
+        if len(lines) > count or not sections[0].startswith("CHECKPOINT"):
+            omissions.append("checkpoint")
+    for img in image_refs:
+        if not add_section(f"IMAGE REFERENCE {img['id']} | {img['title']}: {img['quote']}"):
+            omissions.append("images")
+            break
+    if omissions and omissions != ["evidence"]:
+        add_section("Budget omitted " + ", ".join(omissions) + ". Request more context before acting.")
     brief = "\n\n".join(sections)
     return {
         "task": task,
+        "omitted": omissions,
         "abstained": pack["abstained"],
         "confidence": pack["confidence"],
         "checkpoint": ckpt,
@@ -562,29 +597,32 @@ def fold_observations(
     extra_pinned=None,
 ):
     """Apply Observation Masking + Compaction-Proof Pinned Prefix over a message list (CPU-only)."""
-    pins = [row["quote"] for row in book.pinned_current(scope=scope, limit=20)]
+    pins = [row["quote"] for row in book.pinned_current(scope=scope, limit=20)
+            if row["role"] == "owner" and row["conflict_status"] != "contested"]
     for p in extra_pinned or []:
         if p not in pins:
             pins.append(p)
 
-    sys_parts = [
-        "Follow all Pinned Hard Constraints verbatim; they override folded or summarized history."
-    ]
+    folded = []
+    sys_parts = []
     if pins:
         sys_parts.append(
             "## Pinned Hard Constraints\n" + "\n".join(f"- [PIN #{i}] {p}" for i, p in enumerate(pins, 1))
         )
-    folded = [{"role": "system", "content": "\n\n".join(sys_parts)}]
-    non_sys = [m for m in messages if m.get("role") != "system"]
-    cutoff = max(0, len(non_sys) - max(0, int(keep_recent_turns)))
+        folded.append({"role": "system", "content": "\n\n".join(sys_parts)})
+    cutoff = sum(m.get("role") not in {"system", "developer"} for m in messages) - max(0, int(keep_recent_turns))
     spilled = []
 
-    for idx, msg in enumerate(non_sys):
+    for msg in messages:
         role = msg.get("role", "user")
-        content = str(msg.get("content", ""))
-        is_old = idx < cutoff
+        if role in {"system", "developer"}:
+            folded.append(dict(msg))
+            continue
+        content = msg.get("content", "")
+        is_old = cutoff > 0
+        cutoff -= 1
         is_obs = role == "tool" or bool(msg.get("is_observation"))
-        if is_old and is_obs and len(content) > threshold_chars:
+        if is_old and is_obs and isinstance(content, str) and len(content) > threshold_chars:
             res = book.spill_observation(
                 content,
                 tool_name=str(msg.get("tool_name") or role),
@@ -594,9 +632,9 @@ def fold_observations(
             )
             if res.get("spilled"):
                 spilled.append(res["handle"])
-                folded.append({"role": "user" if role == "tool" else role, "content": res["stub"]})
+                folded.append({**msg, "content": res["stub"]})
                 continue
-        folded.append({"role": "user" if role == "tool" else role, "content": content})
+        folded.append(dict(msg))
 
     before_toks = estimate_tokens("".join(str(m.get("content", "")) for m in messages))
     after_toks = estimate_tokens("".join(str(m.get("content", "")) for m in folded))

@@ -1,0 +1,54 @@
+:root{--ink:#162d28;--teal:#006b56;--line:#d6dbd1;--cream:#f6f5ef;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--cream);font:16px/1.5 system-ui,sans-serif}
+header,main{width:min(950px,90%);margin:auto}
+header,nav,.brand,.command,.meter,footer{display:flex;align-items:center;justify-content:space-between;gap:18px}
+header{height:76px;border-bottom:1px solid var(--line)}
+a,button{color:inherit;text-decoration:none;font:inherit;font-weight:600}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+button{cursor:pointer;background:none;border:0;padding:9px 12px;border-radius:7px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ed8648;outline-offset:3px}
+nav,footer{font-size:14px}
+.brand{gap:10px;font:bold 27px Georgia,serif;letter-spacing:-1px}
+.mark{width:32px;display:grid;gap:3px}
+.mark i{height:7px;background:var(--teal);border-radius:8px 1px}
+.mark i:nth-child(2){width:80%}
+.mark i:last-child{width:56%}
+.kicker,legend,.rule label,.meter{font:600 12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.07em}
+.kicker{margin:40px 0 12px;color:var(--teal);display:flex;align-items:center;gap:9px}
+.kicker span:first-child{width:8px;height:8px;border-radius:50%;background:#228265}
+h1{font:normal clamp(42px,6vw,72px)/1.01 Georgia,serif;letter-spacing:-.046em;margin:0;text-wrap:balance}
+:lang(zh-CN) h1{font:600 clamp(33px,5vw,56px)/1.18 system-ui;letter-spacing:-.035em}
+.lede{max-width:730px;color:#49605a;margin:18px 0 28px;font-size:18px}
+.spread{display:grid;grid-template-columns:1fr 1fr;background:white;border-radius:20px;box-shadow:0 1px 0 #d8dcd3,0 14px 34px #183d2b0a}
+article{padding:30px 34px;min-width:0}
+h2{font-size:19px;display:flex;align-items:center;gap:12px;margin:0 0 23px}
+h2 span{font:14px var(--mono);color:var(--teal)}
+fieldset{border:none;padding:0;margin:0 0 20px;min-width:0}
+legend{color:#546961;padding:0;margin:0 0 8px}
+fieldset div{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:4px;border-radius:10px;background:#f2f3ee}
+fieldset button{font-size:15px;padding:8px 0}
+button:hover{background:#e6eae1}
+[aria-pressed=true],[aria-pressed=true]:hover{background:var(--teal);color:white;box-shadow:0 2px 4px #00362b18}
+blockquote{margin:23px 0 0;padding-left:14px;border-left:2px solid #c2c7bc;font:italic 20px/1.32 Georgia,serif;min-height:53px}
+.result{position:relative;background:#123b32;color:#fff;border-radius:20px}
+.result h2 span,.rule label,.meter{color:#9ce3c8}
+.rule{padding:15px 0;border-top:1px solid #ffffff30}
+.rule label{display:block}
+.rule label.warn{color:#ffbc88}
+strong{display:block;font:normal 46px/1.12 Georgia,serif;margin:4px 0 0;letter-spacing:-.03em}
+small{font:normal 19px system-ui;letter-spacing:0;color:#dfebe2}
+.meter{border-top:1px solid #ffffff30;padding-top:16px;font-size:11px;gap:8px}
+meter{width:31%;height:10px;appearance:none;border:0;background:#41675b;border-radius:6px}
+meter::-webkit-meter-bar{height:5px;background:#41675b;border:0}
+meter::-webkit-meter-optimum-value{background:#9ce3c8}
+details{border-bottom:1px solid var(--line);padding:20px 0;font-size:15px}
+summary{cursor:pointer;font-weight:600;color:var(--teal)}
+pre,code{font:14px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+pre{background:white;padding:18px;border-radius:12px}
+h3{margin:22px 0 12px;font-size:19px}
+.command{background:white;padding:10px 14px 10px 20px;border-radius:12px;border:1px solid var(--line)}
+#copy{background:var(--ink);color:white;font-size:14px;flex-shrink:0}
+.run p{font-size:14px;color:#52665e}
+footer{padding:24px 0 45px;color:var(--teal);flex-wrap:wrap;justify-content:flex-start;gap:12px 26px}
+@media(max-width:680px){header{height:64px}nav{gap:3px}.brand{font-size:23px}.mark{width:26px}.kicker{margin-top:25px;font-size:10px}.lede{font-size:16px;margin:12px 0 20px}.spread{grid-template-columns:1fr}article{padding:20px 22px}h2{font-size:17px;margin-bottom:16px}fieldset{margin-bottom:14px}blockquote{margin-top:16px;min-height:46px;font-size:17px}.rule{padding:11px 0}strong{font-size:34px}.command{padding:12px;gap:8px}small{font-size:16px}footer{font-size:13px}}

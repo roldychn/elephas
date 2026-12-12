@@ -95,7 +95,7 @@ This reads the explicitly named JSONL and accepts exactly one matching user-role
 Every `recall` and `find_images` result now carries machine-readable trust cues alongside the original SQLite fields:
 
 - `recorded_at`: ISO 8601 UTC timestamp matching `at`.
-- `status`: `"current"` or `"superseded"` (appears when `include_history=true` or `as_of` surfaces an older revision).
+- `status` is `current`, `superseded` or `reverted`. A dated query uses the state at that time. Look for `contested_belief` before acting on a current quote.
 - `match_mode`: `"gpu_rerank"`, `"gpu_multimodal"`, `"fts5"`, or `"fingerprint"`.
 - `relevance`: `"high"`, `"medium"`, `"low"`, or `"lexical"` (CPU FTS5).
 - `rerank_logit` / `cosine`: raw Nemotron scores when running with `--gpu`.
@@ -113,7 +113,7 @@ If you already run an HTTP Spark RAG service, `elephas recall "<query>" --spark 
 
 ## Anti-compaction workflow across Claude Code, Codex, Antigravity, and local models
 
-Elephas v0.3.0 adds three tools built specifically to eliminate **context-compaction drift** and **long-context bloat**:
+Small windows can request `resume(task="...", token_budget=512, brief_only=true)`. The default response includes full diagnostics. Inspect `context_pack.deferred` for receipts outside the budget. Use `fetch_evidence` to recover the quotes. A literal audit can miss negations, unit changes and cross-language paraphrases.
 
 | Tool / CLI | Purpose |
 | --- | --- |
@@ -124,7 +124,7 @@ Elephas v0.3.0 adds three tools built specifically to eliminate **context-compac
 
 ### Claude Code (`PreCompact` / `SessionStart` pattern)
 
-For automatic `PreCompact`, `SessionStart[compact]`, and `PostToolUse` (`obs://` spill) hooks without manual reminders, see [Zero-Friction Anti-Compaction Hooks](hooks.md) and drop in `integrations/claude-code/settings.json`.
+See [Codex and Claude Code hooks](hooks.md). Tool output archiving requires `--archive-tools` and may store sensitive text.
 
 Register Elephas with `claude mcp add elephas -- uvx elephas-mcp` (or `elephas mcp` from a local install) (or pass `["--db", "/path/to/project.sqlite", "mcp", "--gpu"]`). Add to `CLAUDE.md`:
 
