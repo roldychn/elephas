@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a 256-token budget turned into 3,319 · Elephas</title><meta name="description" content="One long log pushed the pinned decision out of an agent’s handoff. Here’s the fix and a case it still misses.">
+<meta name="twitter:card" content="summary_large_image"><meta property="og:type" content="article">
+<meta property="og:title" content="How a 256-token budget turned into 3,319"><meta property="og:description" content="One long log pushed the pinned decision out of an agent’s handoff. Here’s the fix and a case it still misses.">
+<meta property="og:image" content="https://roldychn.github.io/elephas/story/preview.png"><meta property="og:url" content="https://roldychn.github.io/elephas/story/">
+<link rel="alternate" hreflang="zh-CN" href="https://roldychn.github.io/elephas/zh/"><link rel="alternate" hreflang="en" href="https://roldychn.github.io/elephas/story/">
+<style>
+:root{color-scheme:light;--ink:#122f28;--teal:#006b56;--paper:#f6f5ef;--line:#d5ded7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.64 system-ui,sans-serif}
+header,main,footer{width:min(1070px,90%);margin:auto}
+header,footer,nav,.links{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header,footer{justify-content:space-between;border-bottom:1px solid var(--line);padding:20px 0}
+footer{border:0;border-top:1px solid var(--line);padding:25px 0 52px}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:4px;font-weight:600}
+a:hover{text-decoration:underline}a:focus-visible{outline:3px solid #bd5d10;outline-offset:5px}
+header a,footer a,.links a{text-decoration:none;font-size:15px}
+.brand{font:bold 29px Georgia,serif;color:var(--ink)}
+.hero{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:7%;padding:55px 0;border-bottom:1px solid var(--line)}
+.kicker{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.08em;color:var(--teal)}
+h1{font:normal clamp(48px,5vw,72px)/1.03 Georgia,serif;letter-spacing:-.045em;max-width:15ch;margin:.32em 0}
+:lang(zh-CN) h1{font:700 clamp(36px,4.6vw,60px)/1.22 system-ui;letter-spacing:-.04em;max-width:none}
+p{margin:1em 0}.lede{max-width:50ch;color:#405a51;font-size:20px}
+figure{margin:0;min-width:0}video{width:100%;height:auto;aspect-ratio:3/4;display:block;border-radius:18px;box-shadow:0 10px 30px #0a342617;border:1px solid var(--line)}
+figcaption{margin:14px auto 0;text-align:center;color:#52685f;font-size:14px}
+.links{margin-top:28px}.cta{display:inline-block;border-radius:10px;background:var(--teal);padding:13px 21px;color:white}
+article{width:min(690px,100%);margin:60px auto 80px}
+h2{font-size:27px;line-height:1.32;letter-spacing:-.026em;margin:1.6em 0 .6em}
+pre{font:15px/1.65 ui-monospace,monospace;background:#103d32;color:#f4fff6;border-radius:12px;padding:17px;white-space:pre-wrap;overflow-wrap:anywhere}
+code{font-size:.9em}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:16px}
+th,td{text-align:right;padding:11px 5px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+@media(max-width:760px){header{gap:8px}nav{gap:14px}.hero{grid-template-columns:1fr;gap:30px;padding:30px 0}.lede{font-size:18px}figure{width:min(100%,380px);margin:auto}article{margin:25px auto 60px}h1{font-size:43px}body{font-size:17px}table{font-size:14px}.links{gap:15px}:lang(zh-CN) h1{font-size:clamp(31px,8vw,46px)}}
+</style></head><body>
+<header><a href="../?lang=en" class="brand">Elephas</a><nav><a href="../zh/">简体中文</a><a href="https://github.com/roldychn/elephas">GitHub ↗</a></nav></header>
+<main><section class="hero"><div><div class="kicker">ELEPHAS &nbsp; / &nbsp; v0.6.0 &nbsp; / &nbsp; Roldychn</div>
+<h1>How a 256-token budget turned into 3,319</h1><p class="lede">The backup time changed from 01:00 to 03:15. After compaction, your agent is back to 01:00. Change the handoff and check it against the saved quotes.</p>
+<div class="links"><a class="cta" href="../?lang=en">Try the demo →</a><a href="https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md">Inspect the results ↗</a></div></div>
+<figure><video controls playsinline muted preload="metadata" src="demo.mp4" poster="poster.jpg" aria-label="Backup rule recovery"></video>
+<figcaption>17 seconds · silent replay with on-screen text</figcaption></figure></section>
+<article>
+<h2>What got squeezed out?</h2>
+<p>I pinned one rule, added a very long log and saved a checkpoint with six long placeholder entries. With only 256 tokens to hand off, what would Elephas leave out?</p>
+<p>The first search result got a free pass. Then the checkpoint was appended after budgeting. The result was an estimated <strong>3,319 tokens</strong>. The one pinned rule was missing.</p>
+<p>I reserved space for complete, current pinned quotes first. Other evidence goes next, then revision history and checkpoint fields if there’s room. The same input now yields <strong>110 estimated tokens</strong>, including the rule. These are estimates for the rendered text. Tokenizers vary.</p>
+<p>Download <a href="../reproduce.py">the reproduction script</a> and run it against both versions using uv.</p>
+<pre>uv run --no-project --with elephas-mcp==0.5.1 python reproduce.py
+uv run --no-project --with elephas-mcp==0.6.0 python reproduce.py</pre>
+<h2>What changed over a long conversation?</h2>
+<p>A local Qwen model compressed a synthetic 104k-token engineering history in three rounds. I preloaded 24 decisions in SQLite and reused the final summary and the same 20 questions across both builds.</p>
+<table><thead><tr><th>Context</th><th>Passed</th><th>Mean input tokens</th></tr></thead><tbody>
+<tr><td>Summary</td><td>13/20</td><td>533</td></tr>
+<tr><td>Summary + old CPU</td><td>18/20</td><td>1,462</td></tr>
+<tr><td>Summary + new CPU</td><td>19/20</td><td>1,129</td></tr>
+<tr><td>Full history</td><td>20/20</td><td>104,110</td></tr></tbody></table>
+<p>Mean prompt length fell 22.8%. Both versions got 13/14 in-domain questions right. The extra pass came from refusal wording. End-to-end p95 went up from 1.45 to 1.68 seconds. This one run can’t establish a general accuracy improvement.</p>
+<h2>Same number, different instruction</h2>
+<p>With uv installed, try changing the unit in a fictional rule.</p>
+<pre>uvx elephas-mcp rescue --rule "Keep logs for 30 days." --summary "Erase the logs after 30 hours."</pre>
+<p>Look for <code>VERIFY UNIT</code> next to the saved quote. The demo uses a disposable SQLite notebook and makes no model calls. Use fictional text because your shell can save command history.</p>
+<p>Changing “Send the report every Friday” to “Skip the report every Friday” still slips through. What pair would you test?</p>
+<div class="links"><a class="cta" href="https://github.com/roldychn/elephas/issues/new?template=memory-case.yml">Share a fictional example ↗</a><a href="../?lang=en">Try a handoff →</a></div></article></main>
+<footer><a href="https://github.com/roldychn/elephas">roldychn/elephas</a><a href="https://x.com/intent/post?text=How%20a%20256-token%20budget%20turned%20into%203%2C319&amp;url=https%3A%2F%2Froldychn.github.io%2Felephas%2Fstory%2F">Share on X ↗</a></footer></body></html>

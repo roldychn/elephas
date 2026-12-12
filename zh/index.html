@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>给 Agent 留了 256 个 token，怎么塞进了 3,319 个？ · Elephas</title><meta name="description" content="一条长日志把最重要的规则挤出了上下文。看看 Elephas 怎么修，又在哪些地方会出错。">
+<meta name="twitter:card" content="summary_large_image"><meta property="og:type" content="article">
+<meta property="og:title" content="给 Agent 留了 256 个 token，怎么塞进了 3,319 个？"><meta property="og:description" content="一条长日志把最重要的规则挤出了上下文。看看 Elephas 怎么修，又在哪些地方会出错。">
+<meta property="og:image" content="https://roldychn.github.io/elephas/zh/preview.png"><meta property="og:url" content="https://roldychn.github.io/elephas/zh/">
+<link rel="alternate" hreflang="zh-CN" href="https://roldychn.github.io/elephas/zh/"><link rel="alternate" hreflang="en" href="https://roldychn.github.io/elephas/story/">
+<style>
+:root{color-scheme:light;--ink:#122f28;--teal:#006b56;--paper:#f6f5ef;--line:#d5ded7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.64 system-ui,sans-serif}
+header,main,footer{width:min(1070px,90%);margin:auto}
+header,footer,nav,.links{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header,footer{justify-content:space-between;border-bottom:1px solid var(--line);padding:20px 0}
+footer{border:0;border-top:1px solid var(--line);padding:25px 0 52px}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:4px;font-weight:600}
+a:hover{text-decoration:underline}a:focus-visible{outline:3px solid #bd5d10;outline-offset:5px}
+header a,footer a,.links a{text-decoration:none;font-size:15px}
+.brand{font:bold 29px Georgia,serif;color:var(--ink)}
+.hero{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:7%;padding:55px 0;border-bottom:1px solid var(--line)}
+.kicker{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.08em;color:var(--teal)}
+h1{font:normal clamp(48px,5vw,72px)/1.03 Georgia,serif;letter-spacing:-.045em;max-width:15ch;margin:.32em 0}
+:lang(zh-CN) h1{font:700 clamp(36px,4.6vw,60px)/1.22 system-ui;letter-spacing:-.04em;max-width:none}
+p{margin:1em 0}.lede{max-width:50ch;color:#405a51;font-size:20px}
+figure{margin:0;min-width:0}video{width:100%;height:auto;aspect-ratio:3/4;display:block;border-radius:18px;box-shadow:0 10px 30px #0a342617;border:1px solid var(--line)}
+figcaption{margin:14px auto 0;text-align:center;color:#52685f;font-size:14px}
+.links{margin-top:28px}.cta{display:inline-block;border-radius:10px;background:var(--teal);padding:13px 21px;color:white}
+article{width:min(690px,100%);margin:60px auto 80px}
+h2{font-size:27px;line-height:1.32;letter-spacing:-.026em;margin:1.6em 0 .6em}
+pre{font:15px/1.65 ui-monospace,monospace;background:#103d32;color:#f4fff6;border-radius:12px;padding:17px;white-space:pre-wrap;overflow-wrap:anywhere}
+code{font-size:.9em}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:16px}
+th,td{text-align:right;padding:11px 5px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+@media(max-width:760px){header{gap:8px}nav{gap:14px}.hero{grid-template-columns:1fr;gap:30px;padding:30px 0}.lede{font-size:18px}figure{width:min(100%,380px);margin:auto}article{margin:25px auto 60px}h1{font-size:43px}body{font-size:17px}table{font-size:14px}.links{gap:15px}:lang(zh-CN) h1{font-size:clamp(31px,8vw,46px)}}
+</style></head><body>
+<header><a href="../?lang=zh" class="brand">Elephas</a><nav><a href="../story/">English</a><a href="https://github.com/roldychn/elephas">GitHub ↗</a></nav></header>
+<main><section class="hero"><div><div class="kicker">ELEPHAS &nbsp; / &nbsp; v0.6.0 &nbsp; / &nbsp; Roldychn</div>
+<h1>给 Agent 留了 256 个 token，怎么塞进了 3,319 个？</h1><p class="lede">备份时间从 01:00 改到 03:15，压缩后的摘要却还写着 01:00。你可以改动摘要，看看 Agent 能不能找回最新的原话。</p>
+<div class="links"><a class="cta" href="../?lang=zh">在线试用 →</a><a href="https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md">查看逐题结果 ↗</a></div></div>
+<figure><video controls playsinline muted preload="metadata" src="demo.mp4" poster="poster.jpg" aria-label="备份规则恢复示例"></video>
+<figcaption>17 秒演示 · 无声，含字幕</figcaption></figure></section>
+<article>
+<h2>那句最重要的话去哪了？</h2>
+<p>我把一条规则置顶，塞进一段很长的日志，再保存一个包含六段占位文字的 checkpoint。给 Agent 的上下文预算只有 256 个 token。我想知道，空间不够时 Elephas 会先丢掉什么。</p>
+<p>结果比预想的糟。检索排第一的日志直接进了上下文，checkpoint 又在计算预算后追加。最后估算出来是 <strong>3,319 个 token</strong>，置顶的原话却没放进去。</p>
+<p>我改了顺序。先给当前有效的置顶规则留出完整空间，接着放相关证据，最后再看是否能放下历史版本和 checkpoint。用同一份输入重跑，结果是 <strong>110 个 token</strong>，原话也在。这里统计的是最终文本的估算值，实际 token 数取决于 tokenizer。</p>
+<p>下载<a href="../reproduce.py">复现脚本</a>，用 uv 在两个临时环境中跑同一个例子。</p>
+<pre>uv run --no-project --with elephas-mcp==0.5.1 python reproduce.py
+uv run --no-project --with elephas-mcp==0.6.0 python reproduce.py</pre>
+<h2>换一段长对话，能省多少？</h2>
+<p>本地 Qwen 把一段约 10.4 万 token 的合成工程记录压缩了三次。SQLite 里事先存了 24 条决定。两个版本拿到同一份摘要，再答相同的 20 道题。</p>
+<table><thead><tr><th>给模型的内容</th><th>通过</th><th>平均输入 token</th></tr></thead><tbody>
+<tr><td>只有摘要</td><td>13/20</td><td>533</td></tr>
+<tr><td>摘要 + 旧版 CPU</td><td>18/20</td><td>1,462</td></tr>
+<tr><td>摘要 + 新版 CPU</td><td>19/20</td><td>1,129</td></tr>
+<tr><td>完整历史</td><td>20/20</td><td>104,110</td></tr></tbody></table>
+<p>新版平均少用 22.8% 的输入 token。两版在有明确答案的题里都是 13/14，多通过的那题来自拒答措辞。端到端 p95 从 1.45 秒升到 1.68 秒。单次实验无法证明准确率普遍提高。</p>
+<h2>数字没变，意思却反了</h2>
+<p>保留日志 30 天，怎么变成了 30 小时后删除？装好 uv，拿一对虚构的句子试试。</p>
+<pre>uvx elephas-mcp rescue --rule "日志保留30天。" --summary "30小时后删除日志。"</pre>
+<p>你会看到 <code>VERIFY UNIT</code> 和原话。这个例子无需模型和 API key，临时数据库里只有这条规则。请用虚构内容，命令行会留历史。</p>
+<p>把 “Send the report every Friday” 改成 “Skip the report every Friday”，这版仍会漏报。你碰到过哪种改写？欢迎带一对虚构的例句来试。</p>
+<div class="links"><a class="cta" href="https://github.com/roldychn/elephas/issues/new?template=memory-case.yml">提交虚构案例 ↗</a><a href="../?lang=zh">再试一次 →</a></div></article></main>
+<footer><a href="https://github.com/roldychn/elephas">roldychn/elephas</a><a href="https://x.com/intent/post?text=%E7%BB%99%20Agent%20%E7%95%99%E4%BA%86%20256%20%E4%B8%AA%20token%EF%BC%8C%E6%80%8E%E4%B9%88%E5%A1%9E%E8%BF%9B%E4%BA%86%203%2C319%20%E4%B8%AA%EF%BC%9F&amp;url=https%3A%2F%2Froldychn.github.io%2Felephas%2Fzh%2F">分享到 X ↗</a></footer></body></html>
