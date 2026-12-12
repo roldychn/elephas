@@ -1,5 +1,9 @@
 # Upgrading to Elephas
 
+## v0.6.1
+
+If a rapid install or uninstall stopped with `FileExistsError` on a `.bak.` file, update with `uv tool install --upgrade elephas-mcp`. Review the same command with `--dry-run` and retry it at the original scope. Existing backups remain valid. New backups have a unique suffix after the UTC timestamp. Use the path in the command output when restoring a file. No notebook migration is needed.
+
 ## v0.6.0
 
 Update the CLI with `uv tool install --upgrade elephas-mcp`. Test `elephas rescue` in a terminal before reconnecting clients. Existing notebooks work in place. Run the installer in the same scope with `--dry-run --json` before applying it. Previously installed tool hooks keep running until removed. New installations require `--archive-tools` to retain large tool results. Configure the MCP client and hooks with the same database. See [hook setup](hooks.md).

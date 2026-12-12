@@ -13,7 +13,7 @@ def _version() -> str:
     try:
         return pkg_version("elephas-mcp")
     except PackageNotFoundError:
-        return "0.6.0"
+        return "0.6.1"
 
 
 def home():

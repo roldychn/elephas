@@ -5,7 +5,9 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from elephas.consolidate import consolidate, rollback_consolidation
 from elephas.context_pack import (
@@ -239,6 +241,23 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(replay(SUMMARIES["current"])["audit"]["drift_detected"])
         custom = replay("Schedule backups at 04:00 UTC. Keep 4 daily copies.")
         self.assertEqual(len(custom["audit"]["missing_constraints"]), 2)
+
+    def test_config_backups_survive_repeated_clock_readings(self):
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir()
+        original = b'{"custom": true}\n'
+        target.write_bytes(original)
+        with patch("elephas.install.datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            first = install_claude_code(project_dir=self.root)
+            installed = target.read_bytes()
+            second = install_claude_code(project_dir=self.root, uninstall=True)
+
+        self.assertNotEqual(first["backup"], second["backup"])
+        self.assertEqual(Path(first["backup"]).read_bytes(), original)
+        self.assertEqual(Path(second["backup"]).read_bytes(), installed)
+        self.assertNotEqual(installed, original)
+        self.assertEqual(json.loads(target.read_bytes()), json.loads(original))
 
     def test_mixed_claude_handlers_survive_and_archiving_is_opt_in(self):
         target = self.root / ".claude" / "settings.json"

@@ -37,9 +37,13 @@ def _backup_file(path: Path) -> Path | None:
     if not path.is_file():
         return None
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-    bak = path.with_name(f"{path.name}.bak.{stamp}")
-    with open(bak, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
-        out.write(path.read_bytes())
+    contents = path.read_bytes()
+    # Rapid changes can share a clock tick. Reserve a unique file atomically.
+    with tempfile.NamedTemporaryFile(
+        dir=path.parent, prefix=f"{path.name}.bak.{stamp}.", delete=False
+    ) as out:
+        bak = Path(out.name)
+        out.write(contents)
     return bak
 
 
