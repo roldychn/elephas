@@ -15,6 +15,14 @@ One saved rule, one very long log that happens to match the query, and a checkpo
 
 The budget applies to the rendered working set or resume brief. Real tokenizers differ, especially on code. The default MCP diagnostics include structured metadata and can be much larger. Ask for `brief_only=true` to keep the text and drop those diagnostics. Check `deferred` on the full response for evidence that did not fit. A long quote that cannot fit as a whole is omitted in full mode.
 
+## Same number, different instruction
+
+“Keep logs for 30 hours” can look very similar to “Keep logs for 30 days.” For closely matching clauses the auditor compares explicit negations, limits, units, frequencies and exceptions. When each clause has a single duration, the auditor can also compare units across rewordings that share a number and a content word. A change triggers a request to verify the saved quote. It never edits a rule in response to a summary. Numeric markers also distinguish decimal values and times, including digits next to Chinese characters.
+
+[Sixteen hand-written pairs](../../examples/check_meaning.py) each contain a changed instruction and a control. The [previous implementation](meaning-before.json) flagged 1/16 changed instructions and 0/16 controls. The [candidate](meaning-after.json) flagged 16/16 changes and 0/16 controls. These are targeted regression cases designed alongside the fix. They do not measure general language understanding. For example, changing “Send the report every Friday” to “Skip the report every Friday” still slips through. Different subjects that share words and numbers can also cause false alarms.
+
+Try an invented pair with `uvx elephas-mcp rescue --rule "Retry at most 3 times." --summary "Retry at least 3 times."`. Inspect `audit.needs_review` in the CLI JSON, or `summary_audit.needs_review` in the full MCP resume response. The temporary notebook contains only the supplied rule. Shell history can retain command-line arguments.
+
 ## A paired model run
 
 A local Qwen model summarized three segments of a synthetic engineering history in succession. The same 20 questions were then asked under five conditions. We reused the final summary for the candidate. The model, prompts, grading expressions and CPU retrieval settings were held constant. The owner decisions had already been loaded into SQLite. This tests **recovery given saved evidence**. It does not evaluate automatic capture, the host's own compactor, or a million-token session.
@@ -29,6 +37,8 @@ A local Qwen model summarized three segments of a synthetic engineering history 
 | Complete history | 20/20 | 104,110 | — | 1,387 ms | 1,944 ms |
 
 The new brief used 22.8% fewer prompt tokens than the previous brief in this run. It omits superseded prose and repeated metadata while keeping current quotes and sources. Retrieval and tail latency went up. The model ran serially with a warmable prefix cache, so latency is descriptive only. Times include answer generation and exclude indexing and the three summary calls.
+
+The model run predates the qualifier checks above. The same saved summary still gives the same 20 CPU briefs, apart from checkpoint timestamps. The timings below and above describe the recorded runs.
 
 The one-score gain was a refusal case, `ood_near_tls_24h`. The earlier answer also rejected the false premise but repeated a value penalized by the regex. **Both versions passed 13/14 in-domain questions** and missed `comp_sec_privacy_3`. The Chinese question asked about an encryption rule stored in English. SQLite's lexical search missed it. Try an additional query in the source language or a semantic backend for multilingual notebooks. A single run with 20 fixed questions gives no evidence of a general accuracy gain.
 
@@ -49,10 +59,11 @@ For the second row, a separate GB10 prepared the briefs using Nemotron-3.5-Embed
 
 ## Reproduction
 
-From a checkout with Python 3.11+ and uv, the first three commands need no model.
+From a checkout with Python 3.11+ and uv, the first four commands need no model.
 
 ```sh
 uv run --locked python examples/check_budget.py
+uv run --locked python examples/check_meaning.py
 uv run --locked python examples/replay_compaction.py
 uv run --locked python scripts/build_replay.py --check
 
@@ -63,7 +74,7 @@ uv run --locked python examples/replay_compaction.py --base-url "$BASE_URL" --mo
 uv run --locked python examples/check_agent_amplification.py --base-url "$BASE_URL" --model "$MODEL" --cpu --disable-thinking --out all.json
 ```
 
-For the previous implementation, create a detached checkout of `ce83f44` (the v0.5.1 runtime plus documentation changes). On POSIX, after `uv sync --locked`, run `git worktree add --detach ../elephas-before ce83f44` and `PYTHONPATH=../elephas-before .venv/bin/python examples/check_budget.py --json`. The old runtime exits nonzero when a budget check fails. The model run used the checkout's own `examples/check_agent_amplification.py`. Model outputs and timings can vary.
+For the previous implementation, create a detached checkout of `ce83f44` (the v0.5.1 runtime plus documentation changes). On POSIX, after `uv sync --locked`, run `git worktree add --detach ../elephas-before ce83f44` and `PYTHONPATH=../elephas-before .venv/bin/python examples/check_budget.py --json`. Use the same command with `examples/check_meaning.py --json` for the bilingual checks. The old runtime exits nonzero on these regression cases. The model run used the checkout's own `examples/check_agent_amplification.py`. Model outputs and timings can vary.
 
 For the two-machine replay, use [the configured Blackwell environment](../blackwell.md) with Elephas installed. The first two commands run on the GPU host. Transfer the JSON file to the model host for the final command, or use the included `docs/benchmarks/handoff-gb10.json`.
 

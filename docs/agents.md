@@ -113,7 +113,7 @@ If you already run an HTTP Spark RAG service, `elephas recall "<query>" --spark 
 
 ## Anti-compaction workflow across Claude Code, Codex, Antigravity, and local models
 
-Small windows can request `resume(task="...", token_budget=512, brief_only=true)`. The default response includes full diagnostics. Inspect `context_pack.deferred` for receipts outside the budget. Use `fetch_evidence` to recover the quotes. A literal audit can miss negations, unit changes and cross-language paraphrases.
+Small windows can request `resume(task="...", token_budget=512, brief_only=true)`. The default response includes full diagnostics. Inspect `context_pack.deferred` for receipts outside the budget. Use `fetch_evidence` to recover the quotes. For a supplied summary, inspect `summary_audit.needs_review`. When the surrounding words match, Elephas can flag a changed negation, limit, duration, frequency or exception. Each warning includes `changed_qualifiers`, the original quote and its source. These are review hints. Paraphrases and scope changes can escape detection.
 
 | Tool / CLI | Purpose |
 | --- | --- |

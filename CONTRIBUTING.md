@@ -4,6 +4,14 @@ A small failing example is a useful first contribution. Start with a fictional r
 
 Good first experiments include changing a unit without changing the number, introducing an exception or asking about an English rule in a different language. State whether you expect a warning, the original quote or an abstention. Include a correct summary as a control.
 
+Try your pair in an isolated notebook. Keep real data out of shell history.
+
+```sh
+uv run --locked elephas rescue --rule "Keep logs for 30 days." --summary "Keep logs for 30 hours." --json
+```
+
+To submit a minimal regression test, add the rule, the changed summary and a correct control to `examples/check_meaning.py`. Include the observed warning or missed change.
+
 ## Test a change
 
 ```sh
@@ -11,6 +19,7 @@ uv run --locked elephas rescue
 uv run --locked python -m unittest discover -s tests -v
 uv run --locked python examples/agent_memory.py
 uv run --locked python examples/check_budget.py
+uv run --locked python examples/check_meaning.py
 uv run --locked python examples/replay_compaction.py
 uv run --locked python scripts/build_replay.py --check
 ```

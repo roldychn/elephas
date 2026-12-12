@@ -130,7 +130,9 @@ def start(book, engine=None):
         Combines the latest checkpoint, multi-facet calibrated context_pack, revision diffs,
         standing pinned constraints, and matching image receipts. Pass the host's compaction
         summary in `summary` to detect dropped rules or regressions to superseded drafts.
-        Use brief_only=True for small windows to omit the full diagnostic record."""
+        Inspect summary_audit.needs_review for possible changes to wording such as negation
+        or units. Verify the original quote before acting. Use brief_only=True for small windows
+        to omit the full diagnostic record."""
         pack = build_resume_pack(
             book,
             task,

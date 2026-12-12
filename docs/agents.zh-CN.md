@@ -119,7 +119,7 @@ elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印�
 
 ## 面向 Claude Code、Codex、Antigravity 与本地模型的抗压缩工作流
 
-Elephas v0.3.0 新增了一套专门减少 **Compacting 干扰** 与 **长上下文膨胀** 的工具链：
+调用 `resume` 时传入摘要，检查 `summary_audit.needs_review`。如果前后措辞接近，Elephas 可以提示核对否定词、数量上下限、时间单位、频率和例外条件的变化。每条提示都附有 `changed_qualifiers`、原话和来源。大幅改写、跨语言转述或主语变化可能漏报。只取简报用 `brief_only=true`，超出预算的记录可在完整结果的 `context_pack.deferred` 中查看。
 
 | MCP 工具 / CLI | 作用 |
 | --- | --- |

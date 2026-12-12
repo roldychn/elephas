@@ -14,6 +14,7 @@ Addresses four failure modes across both small constrained-context models and 10
 
 import re
 
+from .qualifiers import changed_qualifiers, clause_index
 from .store import _QUERY_STOPWORDS, base_cautions, tokens
 
 _FACET_SPLIT_RE = re.compile(
@@ -27,8 +28,10 @@ _LEADIN_RE = re.compile(
 _CJK_RE = re.compile(r"[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 # Purely structural, domain-agnostic high-signal tokens: CLI flags, times/versions/numbers,
 # uppercase/alphanumeric codes (e.g. A5, HTTP, TLS, 03:00, 3.11), and hyphenated identifiers.
+_NUMBER = re.compile(r"(?<![A-Za-z0-9])[-+]?\d+(?:[.:-]\d+)*(?![A-Za-z0-9])")
 _STRUCTURAL_MARKER_RE = re.compile(
-    r"(?:--[a-z][a-z0-9-]{1,}|\b\d{1,2}:\d{2}\b|\b\d+(?:\.\d+)+\b|\b[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+\b|\b[A-Z][A-Z0-9_-]{1,}\b|\b[A-Za-z]+\d+[A-Za-z0-9]*\b|\b\d+\b)"
+    r"(?:--[a-z][a-z0-9-]{1,}|" + _NUMBER.pattern +
+    r"|\b[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+\b|\b[A-Z][A-Z0-9_-]{1,}\b|\b[A-Za-z]+\d+[A-Za-z0-9]*\b)"
 )
 
 
@@ -103,8 +106,11 @@ def _content_terms(text):
     return out
 
 
-def _marker_present(marker, summary_lower):
+def _marker_present(marker, summary_lower, numbers):
     low = marker.casefold()
+    if _NUMBER.fullmatch(low):
+        # Do not match 14 inside 14.5, -14, 03:14, a date, or a numeric range.
+        return low in numbers
     if re.fullmatch(r"[a-z0-9_.:-]+", low):
         return bool(
             re.search(rf"(?<![a-z0-9]){re.escape(low)}(?![a-z0-9])", summary_lower)
@@ -350,13 +356,15 @@ def audit_summary(
 ):
     """Audit a post-compaction summary against active owner decisions and revision chains.
 
-    Uses purely domain-agnostic structural markers (numbers, times, flags, codes) plus optional
+    Uses structural markers, English and Chinese qualifier checks, and optional
     Nemotron cross-encoder semantic support when a GPU engine is active, flagging:
     - regressed_to_superseded: summary mentions a superseded literal while dropping the current one.
+    - needs_review: near-identical clause with a changed qualifier.
     - missing_constraints: summary dropped key literals or failed semantic coverage for an active rule.
     """
     summary = (summary_text or "").strip()
     summary_lower = summary.casefold()
+    numbers = set(_NUMBER.findall(summary_lower))
     if items is None:
         items = book.search("", scope=scope, as_of=as_of, limit=50)
 
@@ -372,15 +380,18 @@ def audit_summary(
     regressed = []
     missing = []
     preserved = []
+    review = []
+    summary_index = clause_index(summary)
 
     for item in items:
         struct = _structural_markers(item["quote"])
         terms = _content_terms(item["quote"])
-        if not struct and not terms:
+        qualifiers = changed_qualifiers(item["quote"], summary_index)
+        if not struct and not terms and not qualifiers:
             continue
-        struct_miss = [m for m in struct if not _marker_present(m, summary_lower)]
+        struct_miss = [m for m in struct if not _marker_present(m, summary_lower, numbers)]
         struct_ratio = (len(struct) - len(struct_miss)) / len(struct) if struct else 1.0
-        term_hits = sum(1 for t in terms if _marker_present(t, summary_lower))
+        term_hits = sum(1 for t in terms if _marker_present(t, summary_lower, numbers))
         term_ratio = term_hits / len(terms) if terms else 1.0
 
         # Check superseded revisions for stale literal regression
@@ -402,7 +413,7 @@ def audit_summary(
         cur_struct_set = {m.casefold() for m in struct}
         for old in superseded or []:
             for m in _structural_markers(old["quote"]):
-                if m.casefold() not in cur_struct_set and _marker_present(m, summary_lower):
+                if m.casefold() not in cur_struct_set and _marker_present(m, summary_lower, numbers):
                     stale_hits.append(m)
 
         sem_score = sem_logits.get(item["id"])
@@ -419,6 +430,11 @@ def audit_summary(
                     "source": item["source"],
                 }
             )
+        elif qualifiers:
+            review.append({
+                "id": item["id"], "title": item["title"], "source": item["source"],
+                "current_quote": item["quote"], "changed_qualifiers": qualifiers,
+            })
         elif (any(re.search(r"\d", m) or m.startswith("--") for m in struct_miss)
               or (struct and struct_ratio < 0.5) or (not sem_ok and term_ratio < 0.35)):
             missing.append(
@@ -440,8 +456,9 @@ def audit_summary(
         "semantic_verifier": bool(sem_logits),
         "regressed_to_superseded": regressed,
         "missing_constraints": missing,
+        "needs_review": review,
         "preserved_count": len(preserved),
-        "drift_detected": bool(regressed or missing),
+        "drift_detected": bool(regressed or missing or review),
     }
 
 
@@ -491,6 +508,9 @@ def build_resume_pack(
         for r in audit["regressed_to_superseded"]:
             stale = ",".join(r["stale_markers_in_summary"])
             repair_tags[r["id"]] = f"[REGRESSION IN SUMMARY: stale {stale}]"
+        for finding in audit["needs_review"]:
+            cues = ", ".join(finding["changed_qualifiers"])
+            repair_tags[finding["id"]] = f"[VERIFY {cues.upper()} IN SUMMARY]"
         for m in audit["missing_constraints"]:
             repair_tags[m["id"]] = "[DROPPED BY COMPACTION]"
 
@@ -546,9 +566,11 @@ def build_resume_pack(
         label = "PINNED rule" if first["pinned"] else "Evidence"
         add_section(f"{label} outside budget. Inspect {first['handle']} before acting.", before=True)
     if repair_tags:
+        count = len(audit["needs_review"])
+        qualifier_note = f" {count} qualifier change(s) to verify." if count else ""
         add_section(
             f"COMPACTION AUDIT: {len(audit['regressed_to_superseded'])} possible regression(s), "
-            f"{len(audit['missing_constraints'])} missing constraint(s). Check current quotes.",
+            f"{len(audit['missing_constraints'])} missing constraint(s).{qualifier_note} Check current quotes.",
             before=True,
         )
     if ckpt is not None:

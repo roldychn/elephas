@@ -32,6 +32,14 @@ uvx elephas-mcp rescue --summary "Schedule backups at 03:15 UTC. Keep 14 daily c
 
 **Prefer a browser?** Download [one HTML file](https://github.com/roldychn/elephas/blob/main/docs/try/index.html) with GitHub’s “Download raw file” button and open it offline. All nine handoffs come from the Python package. [See the implementation](https://github.com/roldychn/elephas/blob/main/elephas/rescue.py).
 
+**Try your own rule.** All the numbers below are right. The handoff still changes the decision.
+
+```sh
+uvx elephas-mcp rescue --rule "Keep logs for 30 days." --summary "Keep logs for 30 hours."
+```
+
+Look for `VERIFY UNIT` and the original quote. The [bilingual checks](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md#same-number-different-instruction) compare near-identical clauses. Paraphrases can slip through. Use invented examples since command lines can end up in shell history.
+
 ## Setup
 
 Pick one row. For the installers, first run `uv tool install --upgrade elephas-mcp`. Review the changes with `--dry-run --json`. Restart your client and check its hook permissions.

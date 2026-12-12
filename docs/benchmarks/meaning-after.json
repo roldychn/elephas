@@ -1,0 +1,183 @@
+{
+  "pairs": 16,
+  "changes_flagged": 16,
+  "controls_flagged": 0,
+  "cases": [
+    {
+      "rule": "Keep 14 daily copies.",
+      "changed": {
+        "text": "Do not keep 14 daily copies.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep 14 daily copies. Do not publish the logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Never share draft reports.",
+      "changed": {
+        "text": "Share draft reports.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Do not share draft reports.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "禁止上传会议记录。",
+      "changed": {
+        "text": "上传会议记录。",
+        "flagged": true
+      },
+      "control": {
+        "text": "不要上传会议记录。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保存审阅意见。",
+      "changed": {
+        "text": "不要保存审阅意见。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保存审阅意见。禁止公开。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep logs for 30 days.",
+      "changed": {
+        "text": "Keep logs for 30 hours.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep logs for 30 days. Poll every 3 hours.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留日志30天。",
+      "changed": {
+        "text": "保留日志30小时。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保留日志30天。每小时检查一次。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep logs for 30 days.",
+      "changed": {
+        "text": "Erase the logs after 30 hours.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep logs for 30 days. Check backups every 30 hours.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "日志保留30天。",
+      "changed": {
+        "text": "30小时后删除日志。",
+        "flagged": true
+      },
+      "control": {
+        "text": "日志保留30天。每30小时检查一次备份。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep 14 daily copies.",
+      "changed": {
+        "text": "Keep 14 weekly copies.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep 14 daily copies.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Retry at most 3 times.",
+      "changed": {
+        "text": "Retry at least 3 times.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Retry at most 3 times.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "至少保留7份。",
+      "changed": {
+        "text": "最多保留7份。",
+        "flagged": true
+      },
+      "control": {
+        "text": "至少保留7份。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep the originals except drafts.",
+      "changed": {
+        "text": "Keep the originals.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep the originals except drafts.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留所有原件，草稿除外。",
+      "changed": {
+        "text": "保留所有原件。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保留所有原件，草稿除外。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留14份备份。",
+      "changed": {
+        "text": "保留4份备份。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保留14份备份。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep 14 daily copies.",
+      "changed": {
+        "text": "Keep 14.5 daily copies.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep 14 daily copies. Test 14.5 later.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Start at 03:15 UTC.",
+      "changed": {
+        "text": "Start at 03:15:59 UTC.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Start at 03:15 UTC.",
+        "flagged": false
+      }
+    }
+  ]
+}

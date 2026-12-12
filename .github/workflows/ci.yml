@@ -33,6 +33,7 @@ jobs:
       - run: elephas doctor --json
       - run: elephas-mcp rescue --json
       - run: python examples/check_budget.py
+      - run: python examples/check_meaning.py
       - run: python examples/replay_compaction.py
       - run: python scripts/build_replay.py --check
   release-package:

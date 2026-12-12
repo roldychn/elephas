@@ -47,7 +47,7 @@ def check(directory, release_json=None):
         entry.read_string(wheel.read(prefix + 'entry_points.txt').decode())
         require(dict(entry['console_scripts']) == {'elephas': 'elephas.cli:main', 'elephas-mcp': 'elephas.cli:main_mcp'},
                 'Wheel CLI entry point mismatch')
-        for required in ('elephas/cli.py', 'elephas/agent.py', 'elephas/rescue.py', 'elephas/web/index.html'):
+        for required in ('elephas/cli.py', 'elephas/agent.py', 'elephas/rescue.py', 'elephas/qualifiers.py', 'elephas/web/index.html'):
             require(required in names, f'Wheel missing {required}')
         for name in names:
             if name.startswith('elephas/') and name.endswith(('.py', '.html', '.js', '.css')):
@@ -58,7 +58,8 @@ def check(directory, release_json=None):
         packaged = tomllib.loads(read(prefix + 'pyproject.toml').decode())['project']
         require(packaged == project, 'Source project metadata differs from checkout')
         for name in ('README.md', 'README.zh-CN.md', 'docs/agents.md', 'CONTRIBUTING.md',
-                     'examples/check_budget.py', 'examples/replay_compaction.py', 'scripts/build_replay.py',
+                     'examples/check_meaning.py', 'docs/benchmarks/meaning-before.json',
+                     'docs/benchmarks/meaning-after.json', 'examples/check_budget.py', 'examples/replay_compaction.py', 'scripts/build_replay.py',
                      'docs/try/index.html', 'docs/try/template.html', 'docs/try/replay.js', 'docs/try/style.css',
                      'docs/benchmarks/qwen-before.json', 'docs/benchmarks/qwen-after.json',
                      'docs/agents.zh-CN.md', 'examples/agent_memory.py', 'uv.lock',

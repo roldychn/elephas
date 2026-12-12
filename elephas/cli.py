@@ -39,7 +39,8 @@ def main(argv=None):
     )
     sub = p.add_subparsers(dest="cmd", required=True)
     rescue = sub.add_parser("rescue", help="try a stale summary against a disposable local notebook")
-    rescue.add_argument("--summary", help="try your own backup schedule summary")
+    rescue.add_argument("--summary", help="test a different handoff summary")
+    rescue.add_argument("--rule", help="replace the sample notebook with one invented rule (requires --summary)")
     rescue.add_argument("--budget", type=int, default=256)
     rescue.add_argument("--json", action="store_true")
     doctor = sub.add_parser(
@@ -212,15 +213,18 @@ def run(a):
     if a.cmd == "rescue":
         from .rescue import SUMMARIES, replay
 
-        if a.summary is not None and not a.summary.strip():
-            raise ValueError("Please supply a non-empty summary")
-        result = replay(a.summary or SUMMARIES["stale"], budget=a.budget)
+        if a.rule is not None and a.summary is None:
+            raise ValueError("--rule requires --summary")
+        result = replay(SUMMARIES["stale"] if a.summary is None else a.summary, budget=a.budget, rule=a.rule)
         if a.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
             print("Disposable demo · SQLite · no model calls")
             print(f"\nIncoming summary\n  {result['summary']}\n")
             print(result["brief"])
+            audit = result["audit"]
+            if audit["checked_items"] > 0 and audit["preserved_count"] == audit["checked_items"]:
+                print("\nNo discrepancy detected. Compare the wording before acting.")
             print(f"\nEstimated brief size {result['estimated_tokens']} / {result['budget']} tokens")
         return
     if a.cmd == "doctor":

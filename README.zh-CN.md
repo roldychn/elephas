@@ -26,6 +26,14 @@ uvx elephas-mcp rescue --summary "Schedule backups at 03:15 UTC. Keep 14 daily c
 
 也可在 [演示文件](docs/try/index.html) 页面点「Download raw file」，用浏览器离线打开这一个文件，切换九种组合。回放来自 [Python 实现](elephas/rescue.py) 的真实输出。
 
+**换成你自己的规则。** 同样是 30，把天改成小时，会发生什么？
+
+```sh
+uvx elephas-mcp rescue --rule "保留日志30天。" --summary "保留日志30小时。"
+```
+
+结果会提示 `VERIFY UNIT`，并附上原话。这项[中英文检查](docs/benchmarks/recovery.md#same-number-different-instruction)适用于措辞接近的句子，大幅改写可能漏报。命令行参数可能保存在终端历史里，请使用虚构内容。
+
 ## 接到你的智能体
 
 选用下表中的一种方式。使用安装器前先执行 `uv tool install --upgrade elephas-mcp`。在安装命令末尾加 `--dry-run --json` 可预览改动。安装后重启客户端并检查钩子权限。

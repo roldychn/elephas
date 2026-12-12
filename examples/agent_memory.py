@@ -63,6 +63,15 @@ async def run(database):
         for row in chain:
             print(f"{row['source']}  {row['quote']}")
         print(f"Current decision: {hit['quote']}")
+        summary = "Use A5 for print. Do not keep the PDF at A4."
+        (report,) = await call(client, "resume", task="Print format", summary=summary)
+        (finding,) = report["summary_audit"]["needs_review"]
+        assert finding["id"] == current["id"]
+        assert finding["changed_qualifiers"] == ["negation"]
+        (brief,) = await call(client, "resume", task="Print format", summary=summary, brief_only=True)
+        assert set(brief) == {"resume_brief"}
+        assert "VERIFY NEGATION" in brief["resume_brief"] and correction in brief["resume_brief"]
+        print("The handoff reversed the PDF rule. Verified the original quote in the short brief.")
 
 
 if __name__ == "__main__":
