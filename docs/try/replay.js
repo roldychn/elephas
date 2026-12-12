@@ -41,7 +41,7 @@ function render() {
   $("#copyStatus").textContent = missing("Retention") ? (run.copies ? t("Count needs review", "份数需要核对") : absent) : matches;
   $("#timeStatus").classList.toggle("warn", timeStale || missing("Backup window"));
   $("#copyStatus").classList.toggle("warn", missing("Retention"));
-  $("#cost").textContent = run.estimated_tokens + " / " + run.budget + t(" est. tokens", " 估算 Token");
+  $("#cost").textContent = run.estimated_tokens + " / " + run.budget + t(" est. tokens", " token（估算）");
   $("meter").value = run.estimated_tokens;
   $("#history").textContent = run.history.map(row => row.source + "  " + row.status + "  " + row.quote).join("\n");
   $("#brief").textContent = run.brief;

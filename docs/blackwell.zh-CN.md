@@ -2,13 +2,13 @@
 
 [English](blackwell.md) · [实测与复测方法](validation.md)
 
-Agent 可以用画面描述找回之前的附件，即使当时两张图都只写了“附件”。Elephas 用同一个 NVIDIA 官方 NVFP4 模型编码画面、文字和查询。文本候选默认交给配对的官方 1B NVFP4+MXFP8 重排模型（`Nemotron-3.5-Rerank-1B-NVFP4`）在 Blackwell 上执行（双 NVFP4 合并仅占约 **2.62 GiB** 显存，且免 `trust_remote_code`）；同时向下兼容 BF16 版用于可选 CPU 重排。点开命中项可以取回原图或核对原话。
+Agent 可以用画面描述找回之前的附件，即使当时两张图都只写了“附件”。Elephas 用同一个 NVIDIA 官方 NVFP4 模型编码画面、文字和查询。默认的 reranker 是 `Nemotron-3.5-Rerank-1B-NVFP4`。在 DGX Spark 上，两套 NVFP4 模型实测共分配 **2.62 GiB** 显存，无需 `trust_remote_code`。也可以用 BF16 reranker 在 CPU 上运行。点开命中项可以取回原图或核对原话。
 
 | 手里的设备 | 运行路径 | 验证进度 |
 | --- | --- | --- |
 | DGX Spark GB10 | DGX OS，Linux Arm64，统一内存 | 双模型上 GPU，HTTP 图文检索已实测 |
 | RTX Spark N1X 笔记本或小主机 | Windows 11 Arm64，统一内存 | 已按 CPython 3.12 验证原生 wheel 依赖解析，待 N1X 真机验收 |
-| RTX PRO 6000 Blackwell 工作站版 | Linux x86-64，独立显存 | GPU 嵌入与 CPU 重排组合已实测 |
+| RTX PRO 6000 Blackwell 工作站版 | Linux x86-64，独立显存 | GPU embedding 与 CPU reranker组合已实测 |
 | 其他 RTX PRO Blackwell、GeForce RTX 50、B200/GB200、B300/GB300、Jetson Thor | 按系统与架构选择 CUDA 运行时 | 可运行下述两项检查，尚无这些设备的端到端成绩 |
 
 GB10 和 N1X 的计算能力都是 12.1。前者使用 Linux Arm64 软件栈，后者需要 Windows Arm64 安装包。统一内存还要留给系统和正在运行的应用；独显工作站应先看卡上剩余显存。[DGX Spark 规格](https://www.nvidia.com/en-us/products/workstations/dgx-spark/) · [RTX Spark 规格](https://www.nvidia.com/en-us/products/rtx-spark/) · [NVIDIA 计算能力表](https://developer.nvidia.com/cuda/gpus)
@@ -25,7 +25,7 @@ python -m pip install '.[agent,models]'
 elephas doctor --check
 ```
 
-如有模型盘，先把 `HF_HOME` 指向该盘。下面两个目录必须保留下载器返回的提交号（双 NVFP4 模式均无需 `trust_remote_code`）。[NVFP4 嵌入模型卡](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [NVFP4 重排模型卡](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-NVFP4) · [可选 BF16 重排器（CPU 混合卸载）](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
+如有模型盘，先把 `HF_HOME` 指向该盘。下面两个目录必须保留下载器返回的提交号（双 NVFP4 模式均无需 `trust_remote_code`）。[NVFP4 embedding 模型卡](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-NVFP4) · [NVFP4 reranker 模型卡](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-NVFP4) · [可选 BF16 reranker（CPU offload）](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
 
 ```sh
 export ELEPHAS_EMBED_DIR="$(hf download nvidia/Nemotron-3.5-Embed-1B-NVFP4 --revision 74be9a95780080480b909a4ee4a1d3a70a63d09f)"
@@ -33,7 +33,7 @@ export ELEPHAS_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-NVFP4 --r
 python examples/check_blackwell.py
 ```
 
-双 NVFP4 默认全部在 GPU 上运行（GB10 实测仅占 **2.62 GiB** 分配显存 / `2.65 GiB` 预留）。如果独显正跑其他服务且希望把重排卸载到内存，可将 `ELEPHAS_RERANK_DIR` 指向可选 BF16 快照（`3beced21c39e9b7749480654af0a73fa9b343d4d`）并设置 `export ELEPHAS_RERANK_DEVICE=cpu`。
+双 NVFP4 默认全部在 GPU 上运行（GB10 实测仅占 **2.62 GiB** 分配显存 / `2.65 GiB` 预留）。如果独显正跑其他服务且希望在 CPU 上跑 reranker，可将 `ELEPHAS_RERANK_DIR` 指向可选 BF16 快照（`3beced21c39e9b7749480654af0a73fa9b343d4d`）并设置 `export ELEPHAS_RERANK_DEVICE=cpu`。
 
 ## RTX Spark 原生 Windows
 

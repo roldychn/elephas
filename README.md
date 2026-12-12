@@ -3,7 +3,7 @@
 
 **Give your agent the last correction, even after the conversation is compressed.**
 
-[简体中文](https://github.com/roldychn/elephas/blob/main/README.zh-CN.md) · [Setup](#setup) · [Reproduce the results](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md) · [Report a missed rule](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
+[Try it in your browser](https://roldychn.github.io/elephas/) · [简体中文](https://github.com/roldychn/elephas/blob/main/README.zh-CN.md) · [Setup](#setup) · [Reproduce the results](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md) · [Report a missed rule](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
 
 [![PyPI](https://img.shields.io/pypi/v/elephas-mcp)](https://pypi.org/project/elephas-mcp/)
 [![CI](https://github.com/roldychn/elephas/actions/workflows/ci.yml/badge.svg)](https://github.com/roldychn/elephas/actions/workflows/ci.yml)
@@ -30,7 +30,7 @@ Now try a correct summary. The same audit should find **zero** discrepancies.
 uvx elephas-mcp rescue --summary "Schedule backups at 03:15 UTC. Keep 14 daily copies."
 ```
 
-**Prefer a browser?** Download [one HTML file](https://github.com/roldychn/elephas/blob/main/docs/try/index.html) with GitHub’s “Download raw file” button and open it offline. All nine handoffs come from the Python package. [See the implementation](https://github.com/roldychn/elephas/blob/main/elephas/rescue.py).
+**Try [nine handoffs in your browser](https://roldychn.github.io/elephas/)** or download [one HTML file](https://github.com/roldychn/elephas/blob/main/docs/try/index.html) with GitHub’s “Download raw file” button and open it offline. All nine handoffs come from the Python package. [See the implementation](https://github.com/roldychn/elephas/blob/main/elephas/rescue.py).
 
 **Try your own rule.** All the numbers below are right. The handoff still changes the decision.
 

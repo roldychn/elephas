@@ -38,7 +38,7 @@ blockquote{margin:23px 0 0;padding-left:14px;border-left:2px solid #c2c7bc;font:
 .rule label.warn{color:#ffbc88}
 strong{display:block;font:normal 46px/1.12 Georgia,serif;margin:4px 0 0;letter-spacing:-.03em}
 small{font:normal 19px system-ui;letter-spacing:0;color:#dfebe2}
-.meter{border-top:1px solid #ffffff30;padding-top:16px;font-size:11px;gap:8px}
+.meter{text-transform:none;border-top:1px solid #ffffff30;padding-top:16px;font-size:11px;gap:8px}
 meter{width:31%;height:10px;appearance:none;border:0;background:#41675b;border-radius:6px}
 meter::-webkit-meter-bar{height:5px;background:#41675b;border:0}
 meter::-webkit-meter-optimum-value{background:#9ce3c8}

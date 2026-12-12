@@ -1,12 +1,12 @@
 # Elephas
 
-**对话压缩后，让智能体找回你最后一次纠正它的原话。**
+**对话压缩后，Agent 还记得你最后改了什么吗？**
 
-[English](README.md) · [安装和卸载](docs/hooks.zh-CN.md) · [逐题结果](docs/benchmarks/recovery.md) · [提交失败案例](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
+[在线试用](https://roldychn.github.io/elephas/?lang=zh) · [English](README.md) · [安装和卸载](docs/hooks.zh-CN.md) · [逐题结果](docs/benchmarks/recovery.md) · [提交失败案例](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
 
-你把凌晨 **01:00** 的备份改到了 **03:15 UTC**，还要求**保留 14 份**。几个小时后，智能体接手工作，摘要里却只剩下“每天 01:00 备份”。它该听谁的？
+你把凌晨 **01:00** 的备份改到了 **03:15 UTC**，还要求**保留 14 份**。几个小时后，Agent 接着工作，摘要里却只剩下“每天 01:00 备份”。它该听谁的？
 
-Elephas 在本地 SQLite 里保存原话、来源和每次更正。压缩结束后，Codex、Claude Code 或其他 MCP 客户端可以拿到一份简短的恢复说明。基础检索只用 CPU，无需下载模型。需要语义检索和图像搜索时，可选 Blackwell 后端。
+Elephas 在本地 SQLite 里保存原话、来源和每次更正。压缩结束后，Codex、Claude Code 或其他 MCP 客户端可以拿到一份简短的任务摘要，里面附有当前规则和原话。基础检索只用 CPU，无需下载模型。需要语义检索和图像搜索时，可选 Blackwell 后端。
 
 ## 亲手试一次
 
@@ -24,7 +24,7 @@ uvx elephas-mcp rescue
 uvx elephas-mcp rescue --summary "Schedule backups at 03:15 UTC. Keep 14 daily copies."
 ```
 
-也可在 [演示文件](docs/try/index.html) 页面点「Download raw file」，用浏览器离线打开这一个文件，切换九种组合。回放来自 [Python 实现](elephas/rescue.py) 的真实输出。
+也可以[直接在浏览器里试](https://roldychn.github.io/elephas/?lang=zh)。需要离线使用时，在[演示文件](docs/try/index.html) 页面点「Download raw file」，用浏览器离线打开这一个文件，切换九种组合。回放来自 [Python 实现](elephas/rescue.py) 的真实输出。
 
 **换成你自己的规则。** 同样是 30，把天改成小时，会发生什么？
 
@@ -34,9 +34,9 @@ uvx elephas-mcp rescue --rule "保留日志30天。" --summary "保留日志30�
 
 结果会提示 `VERIFY UNIT`，并附上原话。这项[中英文检查](docs/benchmarks/recovery.md#same-number-different-instruction)适用于措辞接近的句子，大幅改写可能漏报。命令行参数可能保存在终端历史里，请使用虚构内容。
 
-## 接到你的智能体
+## 接入你的 Agent
 
-选用下表中的一种方式。使用安装器前先执行 `uv tool install --upgrade elephas-mcp`。在安装命令末尾加 `--dry-run --json` 可预览改动。安装后重启客户端并检查钩子权限。
+选用下表中的一种方式。使用安装器前先执行 `uv tool install --upgrade elephas-mcp`。在安装命令末尾加 `--dry-run --json` 可预览改动。安装后重启客户端并检查hook 权限。
 
 | 客户端 | 接入方式 |
 | --- | --- |
@@ -44,9 +44,9 @@ uvx elephas-mcp rescue --rule "保留日志30天。" --summary "保留日志30�
 | Claude Code | 先执行 `claude mcp add elephas -- uvx elephas-mcp`，再执行 `elephas install claude-code --guide` |
 | Cursor、Cline、Windsurf、Hermes、Antigravity 和支持 MCP 的本地模型宿主 | 注册命令 `uvx` 和参数 `["elephas-mcp"]`，按需调用记忆工具。[接入示例](docs/agents.zh-CN.md) |
 
-**验证是否生效**　让智能体用 `remember(pinned=true)` 保存一条真实规则及来源。改主意时用 `replaces` 指向旧记录。在新会话里让它说出目前的规则，并给出原话。只有保存过的证据才能找回。
+**验证是否生效**　让 Agent 用 `remember(pinned=true)` 保存一条真实规则及来源。改主意时用 `replaces` 指向旧记录。在新会话里让它说出目前的规则，并给出原话。只有保存过的证据才能找回。
 
-**决定哪些信息可以留下**　共用一个库的客户端都能读取其中的内容。建议按项目分库，排除在 Git 之外，并留意宿主会把哪些内容发送给模型。钩子可能记录最近的请求，工具日志归档需要手动启用。[配置、隐私和卸载](docs/hooks.zh-CN.md)。
+**决定哪些信息可以留下**　共用一个数据库的客户端都能读取其中的内容。建议按项目分库，排除在 Git 之外，并留意宿主会把哪些内容发送给模型。hook 可能记录最近的请求，工具日志归档需要手动启用。[配置、隐私和卸载](docs/hooks.zh-CN.md)。
 
 ## 实测能帮上多少忙？
 
@@ -60,21 +60,21 @@ uvx elephas-mcp rescue --rule "保留日志30天。" --summary "保留日志30�
 | **摘要 + Elephas v0.6.0** | **19/20** | **1,129** |
 | 全部历史 | 20/20 | 104,110 |
 
-新版相对旧版少用了 **22.8%** 的输入 token。两个版本在有明确答案的问题上都是 13/14。多通过的一题来自拒答措辞匹配评分规则。中文提问漏掉了一条英文决定，p95 延迟也从 1.45 秒升到了 1.68 秒。这是单模型、单轮对照。
+新版相对旧版少用了 **22.8%** 的输入 token。两个版本在有明确答案的问题上都是 13/14。多通过的那一题，两版其实都拒绝了错误前提，只有新版的措辞符合评分脚本。中文提问漏掉了一条英文决定，p95 延迟也从 1.45 秒升到了 1.68 秒。这是单模型、单轮对照。
 
-**什么时候值得用 GPU？**　同一组题中，DGX Spark 找回了 CPU 漏掉的英文决定。工作站上的 Qwen 读取这些简报后通过了 20/20，平均输入 964 token。共享负载下，Spark 检索中位耗时 645 毫秒，CPU 为 5.5 毫秒。[对照两边实际取回的原文](docs/benchmarks/recovery.md#what-the-memory-coprocessor-changed)。
+**什么时候值得用 GPU？**　同一组题中，DGX Spark 找回了 CPU 漏掉的英文决定。工作站上的 Qwen 读完这些原话后，20 道题全部通过，平均输入 964 token。共享负载下，Spark 检索中位耗时 645 毫秒，CPU 为 5.5 毫秒。[对照两边实际取回的原文](docs/benchmarks/recovery.md#what-the-memory-coprocessor-changed)。
 
-另一个专门测试长日志和检查点挤占空间的回归集里，同时保住原话且不超估算预算的简报从 **0/36 提升到 36/36**。[查看逐题答案、耗时和离线评分脚本](docs/benchmarks/recovery.md)，或查阅[历史公开数据集抽样](docs/benchmarks/README.md)。
+我们还测试了长日志和 checkpoint 占满上下文的情况。新版在 **36/36** 个测试中都保住了置顶原话，估算用量也都在 token 预算内。旧版为 **0/36**。[查看逐题答案、耗时和离线评分脚本](docs/benchmarks/recovery.md)，或查阅[历史公开数据集抽样](docs/benchmarks/README.md)。
 
 ## 按使用场景选择
 
-- **小窗口**　`resume(brief_only=true)` 只返回简报。`context_pack(view="compact")` 返回预览和 `ev://` 引用，再用 `fetch_evidence` 查看完整证据。预算按渲染文本估算。
+- **小窗口**　`resume(brief_only=true)` 只返回精简文本。`context_pack(view="compact")` 返回预览和 `ev://` 引用，再用 `fetch_evidence` 查看完整证据。token 用量按最终文本估算。
 - **长任务**　交接前用 `checkpoint` 记录状态，压缩后把摘要传给 `resume` 核对旧值和遗漏。撤销试验用 `revert_memory`。两条记录相互冲突时先向原作者核实。
-- **长日志**　用 `spill_observation` 存放文本，`expand_observation` 分页取回。工具钩子会追加指针。自行管理消息列表时，可用 `fold_observations` 折叠旧输出。
+- **长日志**　用 `spill_observation` 存放文本，`expand_observation` 分页取回。启用工具归档 hook 后，Agent 会收到一条可查回原文的引用。自行管理消息列表时，可用 `fold_observations` 折叠旧输出。
 - **图片与语义搜索**　`attach_image`、`find_images` 和 `original_image` 支持保存、检索和取回原图。CPU 使用描述和指纹。可选 [Blackwell 双 NVFP4](docs/blackwell.zh-CN.md)，v0.5.1 在 DGX Spark 实测分配 2.62 GiB。
 
 ## 一起找出它会漏掉的情况
 
 如果摘要保留了每个数字，却改了否定词、单位或例外条件，会发生什么？欢迎[用虚构内容提交一个最小案例](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)。请勿上传真实对话、日志或数据库。[参与贡献](CONTRIBUTING.md)。
 
-[接入指南](docs/agents.zh-CN.md) · [升级](docs/upgrading.md) · [其他本地智能体项目](https://github.com/roldychn) · [Apache 2.0](LICENSE) · [素材来源](elephas/assets/CREDITS.txt)。NVIDIA 权重单独分发。
+[接入指南](docs/agents.zh-CN.md) · [升级](docs/upgrading.md) · [其他本地 Agent 项目](https://github.com/roldychn) · [Apache 2.0](LICENSE) · [素材来源](elephas/assets/CREDITS.txt)。NVIDIA 权重单独分发。

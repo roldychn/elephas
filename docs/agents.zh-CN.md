@@ -88,7 +88,7 @@ tool_timeout_sec = 180
 
 ## 核对 Codex 对话原文
 
-为某一个 MCP 进程设置 `ELEPHAS_TRANSCRIPT` 指向具体的 Codex rollout JSONL，就能启用第七个工具 `remember_from_turn`。它核对指定原话是否唯一出自用户消息，对选项框回答还会核对原问题。指定 `attachment` 序号可以从允许保存的那条消息里取出对应原图。也可以直接调用命令行：
+为某一个 MCP 进程设置 `ELEPHAS_TRANSCRIPT` 指向具体的 Codex rollout JSONL，就能启用额外的工具 `remember_from_turn`。它核对指定原话是否唯一出自用户消息，对选项框回答还会核对原问题。指定 `attachment` 序号可以从允许保存的那条消息里取出对应原图。也可以直接调用命令行：
 
 ```sh
 elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印刷版改成 A5，PDF 还是 A4。"
@@ -96,9 +96,9 @@ elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印�
 
 记录使用对话中的时间戳，来源默认是文件名和行号。可以用 `--source` 换成适合分享的标签。导入范围由调用方显式指定的会话文件决定。
 
-## 认知元数据与校准拒答（v0.3.0）
+## 如何判断检索结果是否可信
 
-`recall` 与 `find_images` 返回的每条记录在保留原有字段的基础上，新增以下可供本地模型和前沿 Agent 直接判读的元数据：
+`recall` 与 `find_images` 返回的每条记录都包含以下字段，方便 Agent 判断结果是否适用。
 
 - `recorded_at`：对应 `at` 的 ISO 8601 UTC 时间戳，避免模型误读 Unix 秒数。
 - `status`：`"current"` 或 `"superseded"`（在 `include_history=true` 或 `as_of` 查看历史时明确标记已被替代的旧版本）。
@@ -107,29 +107,29 @@ elephas from-turn /path/to/rollout.jsonl --title "印刷版开本" --quote "印�
 - `rerank_logit` / `cosine`：GPU 模式下的 Nemotron 原始打分。
 - `cautions`：显式风险提示列表，如 `["superseded_revision"]`、`["reference_not_owner_decision"]`、`["low_confidence_match"]`。
 
-在 GPU 模式下，Elephas 默认对全部文本候选（包括单条笔记库）运行 `Nemotron-3.5-Rerank-1B-NVFP4` 交叉编码重排（同时向下兼容 BF16 版用于 CPU 混合卸载），默认过滤低于 `ELEPHAS_RERANK_MIN_LOGIT`（NVFP4 默认 `-3.73`，BF16 默认 `-3.68`）的文本和低于 `ELEPHAS_IMAGE_MIN_COSINE`（`0.20`）的图像。若无候选过门限，工具返回空列表 `[]` 实现干净拒答；只有在明确想放宽排查时才传 `allow_low_confidence=true`（CLI 为 `--allow-low-confidence`）。
+GPU 模式默认用 `Nemotron-3.5-Rerank-1B-NVFP4` 作为 reranker，即使只有一条候选也会打分。需要 CPU offload 时可以用 BF16 版。Elephas 会过滤低于 `ELEPHAS_RERANK_MIN_LOGIT`（NVFP4 默认 `-3.73`，BF16 默认 `-3.68`）的文本和低于 `ELEPHAS_IMAGE_MIN_COSINE`（`0.20`）的图像。如果没有候选达到阈值，工具返回空列表 `[]`。只有排查问题时才建议传 `allow_low_confidence=true`（CLI 为 `--allow-low-confidence`）。
 
-`remember` 现同时拦截用户“别记/不要存”口令与 `<heartbeat>`、`<automation...>`、`<system-reminder>`、`<environment_context>` 等系统自动化包装文本。
+`remember` 现同时拦截用户“别记”“不要存”等要求与 `<heartbeat>`、`<automation...>`、`<system-reminder>`、`<environment_context>` 等系统自动化包装文本。
 
-## 本地模型工作站 + DGX Spark 独立记忆面
+## 把检索放到 DGX Spark 上
 
-当工作站显卡主要留给本地 LLM（vLLM / SGLang / llama.cpp）时，把 Elephas 放在 DGX Spark 上并通过 SSH MCP 或本地端口转发（`ssh -N -L 7341:127.0.0.1:7341 user@spark-host`）接入，即可在零占用推理卡显存的前提下，把跨会话长上下文压缩为当前轮真正需要的少量精准决定。可使用 `examples/check_agent_amplification.py` 复现三路长上下文对比。
+如果工作站 GPU 正在跑本地 LLM，可以把 Elephas 放到 DGX Spark，通过 SSH 启动 MCP server。这样检索模型就不占用工作站的显存。需要查看网页时，用 `ssh -N -L 7341:127.0.0.1:7341 user@spark-host` 转发端口。可使用 `examples/check_agent_amplification.py` 复现三路长上下文对比。
 
 若已部署 HTTP Spark RAG 服务，`elephas recall "<query>" --spark --scope owner --json` 支持 `--history` 和 `--allow-low-confidence`，并保留服务端返回的 `abstained`、`retrieval_confidence` 与 `epistemic_guidance` 字段。
 
-## 面向 Claude Code、Codex、Antigravity 与本地模型的抗压缩工作流
+## 对话压缩后如何恢复任务
 
 调用 `resume` 时传入摘要，检查 `summary_audit.needs_review`。如果前后措辞接近，Elephas 可以提示核对否定词、数量上下限、时间单位、频率和例外条件的变化。每条提示都附有 `changed_qualifiers`、原话和来源。大幅改写、跨语言转述或主语变化可能漏报。只取简报用 `brief_only=true`，超出预算的记录可在完整结果的 `context_pack.deferred` 中查看。
 
 | MCP 工具 / CLI | 作用 |
 | --- | --- |
-| `remember(..., pinned=true)` / `elephas remember --pin` | 标记常驻硬约束；即使后续提问没点名关键词，`context_pack` 与 `resume` 也会在预算内带出。修订新版本自动继承 `pinned`。 |
-| `context_pack(query, token_budget=1200)` / `elephas pack` | 把复合多约束提问拆分为子意图召回、附带 `CURRENT` 与 `SUPERSEDED` 对照、按 `token_budget` 装包并在 OOD 时干净拒答（`abstained=true`）。 |
-| `checkpoint(topic, goal, next_step, rejected)` / `elephas checkpoint` | 在 `/compact` 或跨会话交接前保存目标、下一步与已否定死胡同（`rejected`）。 |
-| `resume(task, topic, summary=...)` / `elephas resume` | 压缩后一键复原：整合最新 `checkpoint`、`context_pack`、匹配图片凭据，并对传入的 `summary` 做 `summary_audit` 自动抓出丢失规则与旧草案回退。 |
+| `remember(..., pinned=true)` / `elephas remember --pin` | 置顶重要规则。即使提问没带关键词，`context_pack` 和 `resume` 也会优先为原话预留 token。修订新版本自动继承 `pinned`。 |
+| `context_pack(query, token_budget=1200)` / `elephas pack` | 把复杂问题拆开检索，按 token 预算返回当前规则和可容纳的历史版本。没有匹配证据时返回 `abstained=true`。 |
+| `checkpoint(topic, goal, next_step, rejected)` / `elephas checkpoint` | 在 `/compact` 或跨会话交接前保存目标、下一步与已排除的方案（`rejected`）。 |
+| `resume(task, topic, summary=...)` / `elephas resume` | 合并最新的 `checkpoint`、相关原话和图片引用。传入 `summary` 时，还会核对摘要有没有漏掉规则或沿用旧值。 |
 
 ### Claude Code / Codex / Antigravity / 本地模型统一接入
 
-按[配置指南](hooks.zh-CN.md)安装 Codex 或 Claude Code 钩子。工具输出可能包含隐私内容，只有启用 `--archive-tools` 才会安装自动归档钩子。其他 MCP 客户端可显式调用上述工具。
+按[配置指南](hooks.zh-CN.md)安装 Codex 或 Claude Code 的 hook。工具输出可能包含隐私内容，只有启用 `--archive-tools` 才会安装自动归档 hook。其他 MCP 客户端可显式调用上述工具。
 
-小窗口可先用 `resume(task="...", token_budget=512, brief_only=true)`，只请求恢复简报。完整结果里的 `deferred` 会列出放不下的证据，`fetch_evidence` 可取回原话。字面匹配可能漏掉跨语言表达、否定和单位变化。遇到 `contested_belief` 时先核对双方来源，避免将冲突当作定论。
+小窗口可先用 `resume(task="...", token_budget=512, brief_only=true)`，只取精简文本。完整结果里的 `deferred` 会列出放不下的证据，`fetch_evidence` 可取回原话。字面匹配可能漏掉跨语言表达、否定和单位变化。遇到 `contested_belief` 时先核对双方来源，避免将冲突当作定论。
