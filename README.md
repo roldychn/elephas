@@ -3,7 +3,7 @@
 
 **Give your agent the last correction, even after the conversation is compressed.**
 
-[Try it in your browser](https://roldychn.github.io/elephas/) · [简体中文](https://github.com/roldychn/elephas/blob/main/README.zh-CN.md) · [Setup](#setup) · [Reproduce the results](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md) · [Report a missed rule](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
+[Try it in your browser](https://roldychn.github.io/elephas/) · [简体中文](https://github.com/roldychn/elephas/blob/main/README.zh-CN.md) · [Setup](#setup) · [NVIDIA Blackwell (Dual-NVFP4)](https://github.com/roldychn/elephas/blob/main/docs/blackwell.md) · [Reproduce the results](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md) · [Report a missed rule](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
 
 [![PyPI](https://img.shields.io/pypi/v/elephas-mcp)](https://pypi.org/project/elephas-mcp/)
 [![CI](https://github.com/roldychn/elephas/actions/workflows/ci.yml/badge.svg)](https://github.com/roldychn/elephas/actions/workflows/ci.yml)
@@ -13,6 +13,8 @@
 You moved backups from **01:00 to 03:15 UTC** and asked to keep **14 daily copies**. Three hours later your agent resumes with “Schedule backups at 01:00 UTC.” What should it trust?
 
 Elephas keeps your exact words, the source and the decision they replaced in local SQLite. It gives Codex, Claude Code and other MCP clients a short recovery brief. Retrieval runs on CPU with no model download. There's an optional Blackwell backend for semantic search and images.
+
+**NVIDIA Blackwell / DGX Spark:** run `Nemotron-3.5-Embed-1B-NVFP4` and `Nemotron-3.5-Rerank-1B-NVFP4` together in **2.62 GiB** allocated VRAM via direct `torch.nn.functional.scaled_mm` (NVFP4 + MXFP8, fused Triton PTX + bit-exact PyTorch fallback, zero vLLM or `trust_remote_code`) — [Blackwell setup](https://github.com/roldychn/elephas/blob/main/docs/blackwell.md) · [GPU kernels](https://github.com/roldychn/elephas/tree/main/elephas/gpu) · [LoCoMo & LongMemEval benchmarks](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/README.md).
 
 ## Try a broken handoff
 

@@ -2,11 +2,13 @@
 
 **对话压缩后，Agent 还记得你最后改了什么吗？**
 
-[在线试用](https://roldychn.github.io/elephas/?lang=zh) · [English](README.md) · [安装和卸载](docs/hooks.zh-CN.md) · [逐题结果](docs/benchmarks/recovery.md) · [提交失败案例](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
+[在线试用](https://roldychn.github.io/elephas/?lang=zh) · [English](README.md) · [安装和卸载](docs/hooks.zh-CN.md) · [Blackwell 双 NVFP4](docs/blackwell.zh-CN.md) · [逐题结果](docs/benchmarks/recovery.md) · [提交失败案例](https://github.com/roldychn/elephas/issues/new?template=memory-case.yml)
 
 你把凌晨 **01:00** 的备份改到了 **03:15 UTC**，还要求**保留 14 份**。几个小时后，Agent 接着工作，摘要里却只剩下“每天 01:00 备份”。它该听谁的？
 
 Elephas 在本地 SQLite 里保存原话、来源和每次更正。压缩结束后，Codex、Claude Code 或其他 MCP 客户端可以拿到一份简短的任务摘要，里面附有当前规则和原话。基础检索只用 CPU，无需下载模型。需要语义检索和图像搜索时，可选 Blackwell 后端。
+
+**NVIDIA Blackwell / DGX Spark：** 直接通过 `torch.nn.functional.scaled_mm` 同时运行官方 `Nemotron-3.5-Embed-1B-NVFP4` 与 `Nemotron-3.5-Rerank-1B-NVFP4`（NVFP4 + MXFP8，融合 Triton PTX 与逐比特一致 PyTorch 回退，零 vLLM 与 `trust_remote_code`，实测合并分配 **2.62 GiB** 显存）— [Blackwell 配置](docs/blackwell.zh-CN.md) · [GPU 内核源码](elephas/gpu) · [LoCoMo 与 LongMemEval 评测](docs/benchmarks/README.md)。
 
 ## 亲手试一次
 
