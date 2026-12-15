@@ -4,6 +4,7 @@ import io
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 from .context_pack import build_context_pack, build_resume_pack
@@ -21,7 +22,15 @@ def decode_image(encoded):
         raise ValueError("Invalid image encoding") from exc
 
 
-def serve(book, port, engine=None, demo=False):
+class _LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer resolves its own address with getfqdn(). This server
+        # only binds numeric IPv4 loopback, even when DNS is unavailable.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+def make_server(book, port, engine=None, demo=False):
     assets = files("elephas").joinpath("web")
     static = {
         "/favicon.png": ("favicon.png", "image/png"),
@@ -243,7 +252,11 @@ def serve(book, port, engine=None, demo=False):
         def do_POST(self):
             self.handle_request("POST")
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    return _LoopbackServer(("127.0.0.1", port), Handler)
+
+
+def serve(book, port, engine=None, demo=False):
+    with make_server(book, port, engine, demo) as server:
         print(
             f"Elephas is ready at http://127.0.0.1:{server.server_port}  ({book.path})",
             flush=True,

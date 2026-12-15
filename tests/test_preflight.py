@@ -1,13 +1,11 @@
 import io
 import json
 import os
-import queue
 import sqlite3
 import tempfile
 import threading
 import unittest
 from contextlib import closing, redirect_stdout
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
@@ -18,7 +16,7 @@ from elephas.cli import main
 from elephas.context_pack import build_resume_pack
 from elephas.hooks import handle_post_compact, handle_pre_compact
 from elephas.preflight import action_digest, guarded_call, preflight, read_object
-from elephas.server import serve
+from elephas.server import make_server
 from elephas.store import Notebook
 
 ACTION = {"tool": "export", "arguments": {"folder": "staging-a", "rows": [1, 2], "dry_run": True}}
@@ -135,17 +133,13 @@ class PreflightTest(unittest.TestCase):
             self.assertEqual(result["revision_check"]["items"][0]["status"], "unavailable")
 
     def test_loopback_http_checks_the_same_action(self):
-        ready = queue.Queue()
-
-        def create(*args):
-            server = ThreadingHTTPServer(*args)
-            ready.put(server)
-            return server
-
-        with patch("elephas.server.ThreadingHTTPServer", side_effect=create), patch("builtins.print"):
-            thread = threading.Thread(target=serve, args=(self.book, 0), daemon=True)
+        with patch("socket.getfqdn", side_effect=AssertionError("Unexpected DNS lookup")):
+            server = make_server(self.book, 0)
+        with server:
+            self.assertEqual(server.server_name, "127.0.0.1")
+            self.assertGreater(server.server_port, 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
-            server = ready.get(timeout=10)
             try:
                 client = build_opener(ProxyHandler({}))
 
