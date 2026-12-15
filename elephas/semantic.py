@@ -170,6 +170,10 @@ class Semantic:
         return self.encoder.encode_texts([self.passage(row)], role="document")[0]
 
     def sync(self, book, batch_size=32):
+        # A resume syncs before opening its read transaction. Writes made
+        # here would be invisible to this reader until the next resume.
+        if book.in_read_snapshot:
+            return 0
         # Commit one batch at a time; batch text notes together for high Blackwell throughput.
         count = 0
         step = max(1, int(batch_size))
@@ -326,8 +330,7 @@ class Semantic:
 
         where, args = book.filter(scope, False, as_of)
         self.sync(book)
-        with self.lock, book.connect() as db:
-            db.execute("BEGIN")
+        with self.lock, book.read_snapshot() as db:
             sql = (
                 book.select_at(as_of).replace("n.*,", "v.value,n.*,")
                 + " LEFT JOIN vectors v ON v.note=n.id AND v.model=? WHERE "

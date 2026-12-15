@@ -482,8 +482,23 @@ def build_resume_pack(
     allow_low_confidence=False,
 ):
     """Re-hydrate an agent after context compaction or across sessions without duplicating quotes."""
-    # Use the same point in revision history for both halves of a bound handoff.
-    # A separate verify immediately before execution still checks the latest state.
+    # Prepare vectors first. A time cutoff alone cannot distinguish two
+    # commits on the same clock tick or a backdated correction.
+    if engine is not None and hasattr(engine, "sync"):
+        engine.sync(book)
+    with book.read_snapshot():
+        return _resume_from_snapshot(
+            book, task, topic=topic, summary=summary, scope=scope, as_of=as_of,
+            engine=engine, token_budget=token_budget, max_items=max_items,
+            include_pinned=include_pinned, include_images=include_images,
+            allow_low_confidence=allow_low_confidence,
+        )
+
+
+def _resume_from_snapshot(
+    book, task, *, topic, summary, scope, as_of, engine, token_budget, max_items,
+    include_pinned, include_images, allow_low_confidence,
+):
     moment = as_of if as_of is not None else iso(time.time())
     ckpt = book.latest_checkpoint(topic=topic, as_of=moment)
     dependencies = ckpt.get("receipts") if ckpt else None

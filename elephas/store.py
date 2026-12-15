@@ -10,6 +10,7 @@ import unicodedata
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import local
 
 from PIL import Image, ImageOps
 
@@ -205,6 +206,7 @@ def image_info(data):
 
 class Notebook:
     def __init__(self, path):
+        self._reader = local()
         self.path = Path(path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not self.path.exists():
@@ -313,6 +315,9 @@ class Notebook:
 
     @contextmanager
     def connect(self, write=False):
+        if not write and self.in_read_snapshot:
+            yield self._reader.db
+            return
         db = sqlite3.connect(self.path, timeout=20)
         db.row_factory = sqlite3.Row
         try:
@@ -323,6 +328,25 @@ class Notebook:
             db.commit()
         finally:
             db.close()
+
+    @property
+    def in_read_snapshot(self):
+        return hasattr(self._reader, "db")
+
+    @contextmanager
+    def read_snapshot(self):
+        """Share one WAL read transaction across nested synchronous notebook reads."""
+        if self.in_read_snapshot:
+            yield self._reader.db
+            return
+        with self.connect() as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            self._reader.db = db
+            try:
+                yield db
+            finally:
+                del self._reader.db
 
     def remember(
         self,
@@ -561,8 +585,7 @@ class Notebook:
         This is a version check for explicit dependencies, not a grant of authority.
         Missing and forgotten records share a status. No evidence text is returned.
         """
-        with self.connect() as db:
-            db.execute("BEGIN")
+        with self.read_snapshot() as db:
             return self._read_revision_report(db, receipts, as_of=as_of)
 
     @classmethod
@@ -728,8 +751,7 @@ class Notebook:
 
     def history(self, uid, *, as_of=None, db=None):
         if db is None:
-            with self.connect() as conn:
-                conn.execute("BEGIN")
+            with self.read_snapshot() as conn:
                 return self.history(uid, as_of=as_of, db=conn)
         root = self.get(uid, db)
         while root["parent"]:
@@ -910,8 +932,7 @@ class Notebook:
         if picture is not None:
             _, _, fingerprint = image_info(picture)
             where += " AND n.image IS NOT NULL"
-        with self.connect() as db:
-            db.execute("BEGIN")
+        with self.read_snapshot() as db:
             if not query.strip() and picture is None:
                 return [
                     annotate(r)

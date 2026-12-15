@@ -90,9 +90,12 @@ class HandoffVersions(unittest.TestCase):
             self.book.revert(later["id"])
             return check(receipts, **kwargs)
 
-        with patch.object(self.book, "check_revisions", side_effect=restore_then_check):
-            report = build_resume_pack(self.book, "Logs", topic="logs")
+        # Simulate a coarse system clock. A revert committed during resume can
+        # have the exact same timestamp as the original read.
+        with patch("elephas.store.time.time", return_value=int(later["at"]) + 1):
+            with patch.object(self.book, "check_revisions", side_effect=restore_then_check):
+                report = build_resume_pack(self.book, "Logs", topic="logs")
+            self.assertTrue(check([self.receipt])["ok"])
         self.assertFalse(report["revision_check"]["ok"])
         self.assertIsNone(report["checkpoint"])
         self.assertIn("production", report["resume_brief"])
-        self.assertTrue(check([self.receipt])["ok"])
