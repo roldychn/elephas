@@ -35,6 +35,10 @@ python examples/check_blackwell.py
 
 双 NVFP4 默认全部在 GPU 上运行（GB10 实测仅占 **2.62 GiB** 分配显存 / `2.65 GiB` 预留）。如果独显正跑其他服务且希望在 CPU 上跑 reranker，可将 `ELEPHAS_RERANK_DIR` 指向可选 BF16 快照（`3beced21c39e9b7749480654af0a73fa9b343d4d`）并设置 `export ELEPHAS_RERANK_DEVICE=cpu`。
 
+### 重复出现的文本尺寸
+
+设置模型快照目录后，可在独立进程运行 `python -m elephas.gpu.bench_graphs --runs 50`。使用 `ELEPHAS_CUDA_GRAPHS=3` 时，编码器和重排器各自最多为三种尺寸建图。一次性查询建议保留默认值 0。只有第三次遇到相同尺寸才会建图，实测还需约 18 到 23 次回放才能抵消开销。[GB10 计时、输出核对和额外显存](benchmarks/cuda-graphs.md)。
+
 ## RTX Spark 原生 Windows
 
 安装 NVIDIA 的 RTX Spark 驱动和 **Arm64 版 Python 3.12**，在项目目录打开 PowerShell。以下命令直接调用虚拟环境的解释器。Windows 默认用 PyTorch CUDA 算子打包激活值。[NVIDIA 原生开发说明](https://developer.nvidia.com/topics/ai/local-ai/port-apps) · [NVIDIA Windows Arm64 PyTorch 安装说明](https://forums.developer.nvidia.com/t/rtx-spark-getting-started-with-development/385976)

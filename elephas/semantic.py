@@ -142,7 +142,7 @@ class Semantic:
         self.high_image_cosine = _env_float(
             "ELEPHAS_IMAGE_HIGH_COSINE", DEFAULT_HIGH_IMAGE_COSINE
         )
-        self.runtime = {
+        self._runtime = {
             "device": torch.cuda.get_device_name(self.encoder.device),
             "encoder": MODEL_ID,
             "activation_packer": packer_name(),
@@ -153,6 +153,16 @@ class Semantic:
             "min_image_cosine": self.min_image_cosine,
         }
         self.lock = threading.RLock()
+
+    @property
+    def runtime(self):
+        return {
+            **self._runtime,
+            "text_graphs": {
+                "embed": self.encoder.graphs.stats(),
+                "rerank": self.reranker.graphs.stats(),
+            },
+        }
 
     @staticmethod
     def passage(row):

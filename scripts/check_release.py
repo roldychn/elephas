@@ -48,11 +48,13 @@ def check(directory, release_json=None):
         require(dict(entry['console_scripts']) == {'elephas': 'elephas.cli:main', 'elephas-mcp': 'elephas.cli:main_mcp'},
                 'Wheel CLI entry point mismatch')
         for required in ('elephas/cli.py', 'elephas/agent.py', 'elephas/rescue.py', 'elephas/qualifiers.py',
-                         'elephas/scope_checks.py', 'elephas/spark.py', 'elephas/web/index.html'):
+                         'elephas/scope_checks.py', 'elephas/spark.py', 'elephas/preflight.py', 'elephas/guard.py',
+                         'elephas/gpu/text_graphs.py', 'elephas/gpu/bench_graphs.py', 'elephas/web/index.html'):
             require(required in names, f'Wheel missing {required}')
         for name in names:
             if name.startswith('elephas/') and name.endswith(('.py', '.html', '.js', '.css')):
                 require(b'fieldnote' not in wheel.read(name).lower(), f'Legacy name in {name}')
+                require(wheel.read(name) == (ROOT / name).read_bytes(), f'Wheel differs: {name}')
 
     def source_check(read, names, prefix):
         require(not any('fieldnote' in n.lower() for n in names), 'Legacy source path')
@@ -63,8 +65,9 @@ def check(directory, release_json=None):
                      'docs/benchmarks/meaning-after.json', 'examples/check_budget.py', 'examples/replay_compaction.py', 'scripts/build_replay.py',
                      'docs/try/index.html', 'docs/try/template.html', 'docs/try/replay.js', 'docs/try/style.css',
                      'docs/benchmarks/qwen-before.json', 'docs/benchmarks/qwen-after.json',
-                     'docs/agents.zh-CN.md', 'examples/agent_memory.py', 'uv.lock',
-                     'scripts/check_release.py', 'scripts/build_release.py',
+                     'docs/agents.zh-CN.md', 'docs/preflight-hooks.md', 'examples/agent_memory.py', 'uv.lock',
+                     'scripts/check_release.py', 'scripts/build_release.py', 'scripts/summarize_graphs.py',
+                     'docs/benchmarks/cuda-graphs-gb10.json', 'docs/benchmarks/cuda-graphs.md',
                      f'docs/releases/v{version}.md'):
             require(prefix + name in names, f'Source missing {name}')
             require(read(prefix + name) == (ROOT / name).read_bytes(),

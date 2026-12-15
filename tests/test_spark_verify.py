@@ -80,6 +80,43 @@ class VerifySparkReceiptsTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["items"][0]["summary_status"], "unverified")
 
+    def test_bound_choice_must_match_both_fields_and_is_only_compared_locally(self):
+        for question, answer in [
+            ("Choose a format.", "The second option."),
+            ("保留旧列表吗？", "保留旧列表和例外。"),
+        ]:
+            row = evidence(answer, context=f"QuestionContext: {question}")
+            for changed, expected in [
+                ({}, "preserved"), ({"answer": answer[:-1]}, "answer_changed"),
+                ({"question": question + " "}, "question_changed"),
+            ]:
+                with patch.object(spark, "_post", return_value=replies(row)) as post:
+                    result = spark.verify_receipts(
+                        BASE, [row["id"]], choice={"question": question, "answer": answer, **changed}, timeout=3,
+                    )
+                post.assert_called_once_with(
+                    BASE, "/api/evidence/batch", {"ids": [row["id"]], "include_lineage": True}, timeout=3,
+                )
+                self.assertEqual(result["ok"], expected == "preserved")
+                self.assertEqual(result["items"][0]["choice_status"], expected)
+                for text in (question, answer):
+                    self.assertNotIn(text, json.dumps(result, ensure_ascii=False))
+
+    def test_missing_ambiguous_or_expired_question_never_verifies_a_choice(self):
+        pair = {"question": "Use the preview?", "answer": "Yes"}
+        for context in (None, "Use the preview?", "QuestionContext:", "QuestionContext: Use the preview?\n对话上下文：x"):
+            row = evidence("Yes", context=context)
+            with patch.object(spark, "fetch_evidence", return_value=replies(row)):
+                self.assertFalse(spark.verify_receipts(BASE, [row["id"]], choice=pair)["ok"])
+        row = evidence("Yes", context="QuestionContext: Use the preview?", status="superseded")
+        with patch.object(spark, "fetch_evidence", return_value=replies(row)):
+            self.assertFalse(spark.verify_receipts(BASE, [row["id"]], choice=pair)["ok"])
+        for ids, option in (([], pair), ([row["id"]] * 2, pair), ([row["id"]], {}), ([row["id"]], [])):
+            with self.assertRaises(ValueError):
+                spark.verify_receipts(BASE, ids, choice=option)
+        with self.assertRaises(ValueError):
+            spark.verify_receipts(BASE, [row["id"]], choice=pair, summary="Yes")
+
     def test_date_and_row_status_checks(self):
         for fields, status in (
             ({"status": "superseded"}, "superseded"),

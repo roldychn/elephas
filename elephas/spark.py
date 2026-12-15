@@ -5,6 +5,7 @@ import ipaddress
 import json
 import re
 import time
+from http.client import HTTPException
 from urllib.parse import quote, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
@@ -96,9 +97,10 @@ def retrieve(
     return out
 
 
-def fetch_evidence(base, ids, *, include_lineage=True):
+def fetch_evidence(base, ids, *, include_lineage=True, timeout=None):
     """L1 Progressive Disclosure: batch fetch verbatim text and lineage from Spark RAG."""
-    return _post(base, "/api/evidence/batch", {"ids": list(ids), "include_lineage": bool(include_lineage)})
+    options = {} if timeout is None else {"timeout": timeout}
+    return _post(base, "/api/evidence/batch", {"ids": list(ids), "include_lineage": bool(include_lineage)}, **options)
 
 
 def _spark_receipt_id(receipt):
@@ -108,6 +110,16 @@ def _spark_receipt_id(receipt):
     return uid if len(uid) <= 128 and _OWNER_RECEIPT.fullmatch(uid) else None
 
 
+def owner_handles(receipts):
+    """Normalize explicit Spark dependencies. Never accept a URL or a local notebook ID."""
+    if not isinstance(receipts, (list, tuple)) or len(receipts) > _MAX_RECEIPTS:
+        raise ValueError(f"Provide a list of up to {_MAX_RECEIPTS} Spark owner receipts")
+    ids = list(dict.fromkeys(_spark_receipt_id(value) for value in receipts))
+    if None in ids:
+        raise ValueError("Invalid Spark owner receipt")
+    return ["ev://" + uid for uid in ids]
+
+
 def _owner_quote(row, uid):
     """Extract a bound owner's quote without treating preceding synthesized wording as evidence."""
     source = _OWNER_RECEIPT.fullmatch(uid).group("source")
@@ -115,32 +127,50 @@ def _owner_quote(row, uid):
         row.get("source") != source or row.get("source_type") != "agent_session"
         or row.get("trust_tier") != "owner_quote"
     ):
-        return None, False
+        return None, None
     tags = row.get("tags")
     if isinstance(tags, str):
         try:
             tags = json.loads(tags)
         except ValueError:
-            return None, False
+            return None, None
     if not isinstance(tags, list) or not all(tag in tags for tag in ("user-authored", "evidence-bound")):
-        return None, False
+        return None, None
     text = row.get("text")
     if not isinstance(text, str) or re.search(r"\bREDACTED\b", text, re.I):
-        return None, False
+        return None, None
     # Spark generates the receipt from the source and its exact stored text.
     try:
         checksum = hashlib.sha1(f"{source}\0{text}".encode("utf-8")).hexdigest()[:16]
     except UnicodeEncodeError:
-        return None, False
+        return None, None
     if uid != f"{source}_{checksum}":
-        return None, False
+        return None, None
     starts = list(_QUOTE_LABEL.finditer(text))
     ends = list(_SOURCE_LABEL.finditer(text))
     if len(starts) != 1 or len(ends) != 1 or starts[0].end() >= ends[0].start():
-        return None, False
+        return None, None
     quote = text[starts[0].end():ends[0].start()]
-    context = _CONTEXT_LABEL.search(quote)
-    return quote[:context.start() if context else None].strip() or None, bool(context)
+    contexts = list(_CONTEXT_LABEL.finditer(quote))
+    if len(contexts) > 1:
+        return None, None
+    if not contexts:
+        return quote.strip() or None, None
+    context = contexts[0]
+    return quote[:context.start()].strip() or None, quote[context.end():].strip()
+
+
+def _choice_status(choice, original, context):
+    # The leading wording in an imported record can be synthesized. Only use
+    # the two source-bound fields. An ordinary conversation has no question.
+    marker = "QuestionContext:"
+    if not context or not context.startswith(marker) or context.count(marker) != 1:
+        return "unverified"
+    if context[len(marker):].strip() != choice["question"]:
+        return "question_changed"
+    if original != choice["answer"]:
+        return "answer_changed"
+    return "preserved"
 
 
 def _spark_revision_status(row, uid, now):
@@ -170,6 +200,8 @@ def _spark_revision_status(row, uid, now):
         if node["id"] in graph_status:
             return "unverified"
         graph_status[node["id"]] = node["status"]
+    if graph_status and uid not in graph_status:
+        return "unverified"
     if uid in graph_status and graph_status[uid] != "active":
         graph_value = graph_status[uid]
         return graph_value if graph_value in _STALE_STATUSES else "unverified"
@@ -217,13 +249,19 @@ def _spark_summary_result(summary, original, contextual, uid):
     return {"summary_status": "preserved" if checked else "unverified"}
 
 
-def verify_receipts(base, receipts, *, summary=None):
+def verify_receipts(base, receipts, *, summary=None, choice=None, timeout=None):
     """Check source-bound Spark receipts and optionally audit a handoff summary locally.
 
     Only receipt IDs go to Spark. The returned statuses contain no stored or incoming text.
     """
     if not isinstance(receipts, (list, tuple)) or len(receipts) > _MAX_RECEIPTS:
         raise ValueError(f"Provide a list of up to {_MAX_RECEIPTS} Spark owner receipts")
+    if choice is not None and (
+        summary is not None or len(receipts) != 1 or not isinstance(choice, dict)
+        or set(choice) != {"question", "answer"}
+        or not all(isinstance(v, str) and v.strip() for v in choice.values())
+    ):
+        raise ValueError("Provide one receipt and an exact question/answer pair without a summary")
     if summary is not None and (not isinstance(summary, str) or not summary.strip()):
         raise ValueError("Provide a non-empty summary")
     ids = list(dict.fromkeys(_spark_receipt_id(value) for value in receipts))
@@ -231,8 +269,9 @@ def verify_receipts(base, receipts, *, summary=None):
     rows = {}
     if query_ids:
         try:
-            response = fetch_evidence(base, query_ids)
-        except (OSError, ValueError):
+            options = {} if timeout is None else {"timeout": timeout}
+            response = fetch_evidence(base, query_ids, **options)
+        except (OSError, HTTPException, ValueError):
             response = {}
         entries = response.get("items") if isinstance(response, dict) else None
         missing = response.get("missing") if isinstance(response, dict) else None
@@ -252,14 +291,18 @@ def verify_receipts(base, receipts, *, summary=None):
             row = rows[uid]
             result["status"] = _spark_revision_status(row, uid, now)
             if result["status"] == "current":
-                original, contextual = _owner_quote(row, uid)
+                original, context = _owner_quote(row, uid)
                 if original is None:
                     result["status"] = "unverified"
+                elif choice is not None:
+                    result["choice_status"] = _choice_status(choice, original, context)
                 elif summary is not None:
-                    result.update(_spark_summary_result(summary, original, contextual, uid))
+                    result.update(_spark_summary_result(summary, original, context is not None, uid))
         results.append(result)
     ok = bool(results) and all(
-        result["status"] == "current" and (summary is None or result.get("summary_status") == "preserved")
+        result["status"] == "current"
+        and (summary is None or result.get("summary_status") == "preserved")
+        and (choice is None or result.get("choice_status") == "preserved")
         for result in results
     )
     return {"ok": ok, "checked_count": len(query_ids), "items": results}

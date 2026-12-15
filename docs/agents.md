@@ -50,9 +50,34 @@ Pass `--receipt` once per dependency (up to 50). For MCP, use `checkpoint(..., r
 
 `verify` prints JSON. Exit 0 means all supplied versions checked out, exit 2 means review is required. Stop on any nonzero result. A version check is a snapshot, never permission to run a tool. The host still has to compare the proposed operation, target and arguments with the current user instruction before it acts.
 
+### Match a specific operation
+
+Use a disposable directory for this example. The first check passes. The second returns `action_changed` and exit code 2. Neither check prints anything on paper.
+
+```sh
+RULE_ID=$(elephas --db project.sqlite remember --title "Print preview" --quote "Preview one copy." --source demo)
+PLAN=$(printf '%s\n' '{"tool":"preview","arguments":{"copies":1}}' |
+  elephas --db project.sqlite checkpoint --topic print --goal "Check the preview" \
+    --receipt "$RULE_ID" --action-file -)
+printf '%s\n' '{"tool":"preview","arguments":{"copies":1}}' |
+  elephas --db project.sqlite preflight --topic print --checkpoint-id "$PLAN" --action-file -
+printf '%s\n' '{"tool":"preview","arguments":{"copies":10}}' |
+  elephas --db project.sqlite preflight --topic print --checkpoint-id "$PLAN" --action-file -
+```
+
+Keep the ID from the original checkpoint. Looking up a replacement ID just before dispatch defeats the plan check. Pass the proposed operation as `{"tool": "...", "arguments": {...}}`. Include the destination, working directory, environment and any other effective parameters that matter. Key order is ignored. Types, array order and each value matter. Use only non-secret arguments. Elephas stores a SHA-256 digest of the canonical action alongside the checkpoint, while the goal, next step and other ordinary checkpoint fields remain readable. A digest can be guessed for low-entropy inputs. Do not put secrets or private instructions in any of these fields.
+
+Use MCP `checkpoint(..., action=...)` then `preflight(topic, checkpoint_id, action)`, or POST to `/api/checkpoints` then `/api/preflight` on the local notebook server. Check `ok` before proceeding. Missing evidence, a new plan for the same topic or a changed action requires review. A checkpoint with no bound action returns `unbound`. Ordinary tasks have no automatic interception. To check one selected call automatically, see [Codex and Hermes pre-tool hooks](preflight-hooks.md).
+
+A Python host can use `elephas.preflight.guarded_call(book, topic, checkpoint_id, action, dispatch)` to recheck and pass the same copied arguments to its own trusted `dispatch(tool, arguments)`. A mismatch raises `PermissionError` before dispatch. A check cannot grant permission, prove that a plan follows the quoted decision, or lock an external service between verification and execution. Enforce the host's normal permission and concurrency controls.
+
 ### Existing Spark RAG services
 
 An optional adapter supports the source-bound owner receipt format in [spark.py](../elephas/spark.py). Set `ELEPHAS_SPARK_URL` to a trusted compatible service. Use `elephas recall "your query" --spark --scope owner --json` to locate a receipt, then `elephas verify --spark "$OWNER_RECEIPT" --summary-file -` to read a handoff on stdin. Omit the file option for a version check alone. Only the selected IDs and a request for lineage go to the batch evidence endpoint. The handoff stays on this machine. The result excludes evidence text. A fresh version can still require review if the quote is missing, ambiguous or contradicted. The adapter does not copy Spark records into the local notebook. Keep remote IDs separate from SQLite checkpoint IDs.
+
+Pass `--spark-receipt` (MCP `spark_receipts`) to bind up to 50 remote owner handles alongside any local `--receipt` entries. Spark status is always read live, even for a historical local resume. Missing configuration or a failed check withholds the plan. The execution check reads the local plan again after the remote call. Automatic compaction keeps the ID of an explicitly bound action or remote plan until an explicit checkpoint replaces it.
+
+For an option supplied with its original `QuestionContext:` record, use `elephas verify --spark "$OWNER_RECEIPT" --choice-file -` with a single JSON object such as `{"question":"Which draft?","answer":"The blue draft."}` on stdin. Both stored fields must match. A bare contextual answer cannot pass a summary audit on its own. The result verifies the pair only. It cannot resolve what an ambiguous phrase meant.
 
 ## A decision across two sessions
 

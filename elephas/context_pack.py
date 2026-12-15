@@ -520,7 +520,9 @@ def _resume_from_snapshot(
         include_pinned=include_pinned,
         allow_low_confidence=allow_low_confidence,
     )
-    revision_check = book.check_revisions(dependencies, as_of=as_of) if dependencies else None
+    from .preflight import check_dependencies
+
+    revision_check = check_dependencies(book, ckpt, as_of=as_of)
     stale_checkpoint = revision_check is not None and not revision_check["ok"]
 
     audit = None
@@ -616,6 +618,8 @@ def _resume_from_snapshot(
                 omissions.append("evidence")
     elif ckpt is not None:
         lines = [f"CHECKPOINT ({ckpt['topic']} · {ckpt['recorded_at']}):", f"  Goal: {ckpt['goal']}"]
+        if ckpt.get("action_digest"):
+            lines.insert(1, f"  Preflight required before acting. Checkpoint ID {ckpt['id']}")
         if ckpt["next_step"]:
             lines.append(f"  Next step: {ckpt['next_step']}")
         if ckpt["rejected"]:

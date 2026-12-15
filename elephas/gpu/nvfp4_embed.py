@@ -12,6 +12,7 @@ from safetensors import safe_open
 from transformers import AutoConfig, AutoModel, AutoProcessor
 
 from .nvfp4_ops import NVFP4Linear
+from .text_graphs import TextGraphs
 
 MODEL_ID = "nvidia/Nemotron-3.5-Embed-1B-NVFP4"
 REVISION = "74be9a95780080480b909a4ee4a1d3a70a63d09f"
@@ -25,6 +26,7 @@ class Encoder:
         path = Path(model_dir)
         self.device = torch.device("cuda:0")
         self._lock = threading.Lock()
+        self.graphs = TextGraphs()
         cfg = AutoConfig.from_pretrained(path, local_files_only=True)
         if (
             cfg.quantization_config["config_groups"]["nvfp4"]["format"]
@@ -113,14 +115,15 @@ class Encoder:
         ]
 
     def _forward(self, inputs):
+        with self.graphs.lock:
+            return self._pooled_result(inputs)
+
+    def _pooled_result(self, inputs):
+        padded = bool(self.graphs.capacity and not inputs["attention_mask"].all())
         inputs = inputs.to(self.device)
         if "pixel_values" in inputs:
             inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-        hidden = self.model(**inputs).last_hidden_state
-        mask = inputs["attention_mask"]
-        pooled = (
-            hidden.masked_fill(~mask[..., None].bool(), 0).sum(1) / mask.sum(1)[:, None]
-        )
+        pooled = self.graphs.pooled(self.model, inputs, padded=padded)
         result = torch.nn.functional.normalize(pooled.float(), dim=-1).cpu().numpy()
         if not np.isfinite(result).all() or not np.allclose(
             np.linalg.norm(result, axis=1), 1, atol=2e-4

@@ -39,12 +39,14 @@ uvx elephas-mcp rescue --rule "保留日志30天。" --summary "保留日志30�
 ### 如果摘要只剩下对象和时间
 
 ```sh
-uvx elephas-mcp@0.7.0 rescue --rule "归档30天前的日志。" --summary "日志：30天"
+uvx elephas-mcp@0.8.0 rescue --rule "归档30天前的日志。" --summary "日志：30天"
 ```
 
 结果会出现 `VERIFY ACTION MISSING`。现在也能识别部分环境、设备和前置条件变化。[查看中英文对照用例及局限](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md#same-number-different-instruction)。
 
-**两个窗口同时工作时**，把任务依赖的规则 ID 交给 `checkpoint(receipts=[...])`。如果另一窗口更正了规则，`resume` 会暂时隐藏旧计划。实际操作前再调用 `check_revisions`。[查看 CLI 和 MCP 用法](https://github.com/roldychn/elephas/blob/main/docs/agents.zh-CN.md#执行前复核交接)。
+**两个窗口同时工作时**，用 `checkpoint` 绑定原决定和预定操作。另一窗口更正决定后，`resume` 会隐藏旧计划。操作前再用原计划 ID 调用 `preflight`，还能查出计划被替换或份数从 1 变为 10 等参数改动。[在 CPU 上试一遍](https://github.com/roldychn/elephas/blob/main/docs/agents.zh-CN.md#核对一项具体操作)。
+
+**DGX Spark 上的重复尺寸文本请求**可选用 CUDA Graph。在一台 GB10 上，单条文本向量化的中位耗时从 8.16 毫秒降到 4.83 毫秒。六组测试中首次建图的那次调用耗时 51 到 72 毫秒，默认关闭。[查看 900 组配对数据和复现步骤](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/cuda-graphs.md)。
 
 ## 接入你的 Agent
 

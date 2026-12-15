@@ -56,7 +56,30 @@ elephas --db project.sqlite verify "$RULE_ID"
 
 `verify` 输出 JSON，退出码 0 表示版本核验通过，2 表示需要复核。遇到任何非零退出码先停止操作。检查仅代表当时的记录状态。真正执行前，宿主仍要核对最新用户指令、目标和参数。
 
+### 核对一项具体操作
+
+在临时目录运行以下示例。第一次检查返回 `ok: true`，第二次把份数从 1 改成 10，会返回 `action_changed` 和退出码 2。两次检查都不会真的打印。
+
+```sh
+RULE_ID=$(elephas --db project.sqlite remember --title "Print preview" --quote "Preview one copy." --source demo)
+PLAN=$(printf '%s\n' '{"tool":"preview","arguments":{"copies":1}}' |
+  elephas --db project.sqlite checkpoint --topic print --goal "Check the preview" \
+    --receipt "$RULE_ID" --action-file -)
+printf '%s\n' '{"tool":"preview","arguments":{"copies":1}}' |
+  elephas --db project.sqlite preflight --topic print --checkpoint-id "$PLAN" --action-file -
+printf '%s\n' '{"tool":"preview","arguments":{"copies":10}}' |
+  elephas --db project.sqlite preflight --topic print --checkpoint-id "$PLAN" --action-file -
+```
+
+保留建计划时返回的 ID。执行前临时改用最新 ID 会失去对原计划的核验。`action` 包含 `tool` 和 `arguments`，应列出目标、工作目录、环境和实际生效的参数。对象键的顺序可以不同，值、类型和数组顺序必须一致。操作只存规范化 JSON 的 SHA-256 摘要，目标和下一步等普通字段仍会存为明文。摘要不能保护容易猜到的值，任何字段都不要填写凭据或私密内容。
+
+MCP 调用 `checkpoint(..., action=...)` 后，使用 `preflight(topic, checkpoint_id, action)`。本地 HTTP 接口为 `POST /api/checkpoints` 和 `POST /api/preflight`。未绑定操作的计划返回 `unbound`，不接管普通任务。接入 [Codex 或 Hermes 执行前钩子](preflight-hooks.md) 后，用 `bind` 明确绑定当前会话里某个工具的下一次调用。检查通过后自动解除，发现变化时保留绑定，核对后可重试或用 `unbind` 撤销。Python 宿主可调用 `elephas.preflight.guarded_call(book, topic, checkpoint_id, action, dispatch)`，核验通过后把同一份参数副本交给宿主提供的 `dispatch(tool, arguments)`。核验不通过会在调用前抛出 `PermissionError`。授权、判断操作是否符合原意以及处理核验后发生的并发变化仍由宿主负责。
+
 已有兼容的 Spark RAG 服务时，将 `ELEPHAS_SPARK_URL` 指向可信服务，用 `elephas recall "查询内容" --spark --scope owner --json` 定位用户原话。执行 `elephas verify --spark "$OWNER_RECEIPT" --summary-file -` 可从标准输入读取交接摘要。去掉文件参数只查版本。只有记录 ID 和查询版本关系的选项发往服务端，摘要留在本机，结果不回显原文。原话缺失、依赖上下文或出现冲突时仍需人工核对。Spark 收据与本地 SQLite 收据分开使用，无需迁移存量记忆。
+
+使用 `--spark-receipt` 或 MCP `spark_receipts` 最多可以绑定 50 条远端原话，也可同时绑定本地收据。即使恢复本地历史状态，远端仍核对当下版本。缺少配置或服务不可用时隐藏旧计划。执行前等待远端响应后，会再读一次本地计划。自动压缩保留已绑定操作或远端收据的计划 ID，直到显式保存新计划。
+
+核对带有原问题的选项回复时，运行 `elephas verify --spark "$OWNER_RECEIPT" --choice-file -`，从标准输入传入 `{"question":"选择哪一稿？","answer":"蓝色那稿。" }`。只有 `QuestionContext:` 中的原问题和对应回答都一致才会通过。单独复制依赖上下文的回答不能通过摘要审核。匹配原文也无法自动推断含糊表达的含义。
 
 ## 从一次改口看到实际参数
 

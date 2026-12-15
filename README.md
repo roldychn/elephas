@@ -45,12 +45,14 @@ Look for `VERIFY UNIT` and the original quote. The [bilingual checks](https://gi
 ### What if the handoff drops the action?
 
 ```sh
-uvx elephas-mcp@0.7.0 rescue --rule "Archive logs after 30 days." --summary "logs: 30 days"
+uvx elephas-mcp@0.8.0 rescue --rule "Archive logs after 30 days." --summary "logs: 30 days"
 ```
 
 Look for `VERIFY ACTION MISSING`. The auditor also flags selected changes to environment, device, and prerequisites. [Review the paired examples and limits](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md#same-number-different-instruction).
 
-**Working in two sessions?** Pass the rule IDs to `checkpoint(receipts=[...])`. If another session replaces a rule, `resume` withholds the old plan. Call `check_revisions` again before acting. [CLI and MCP walkthrough](https://github.com/roldychn/elephas/blob/main/docs/agents.md#check-a-handoff-before-acting).
+**Working in two sessions?** Bind rule IDs and a proposed operation to `checkpoint`. If another session changes the decision, `resume` withholds the old plan. Run `preflight` with the original checkpoint ID immediately before acting. It also catches a changed plan or a copy count that went from 1 to 10. [Try it on CPU](https://github.com/roldychn/elephas/blob/main/docs/agents.md#match-a-specific-operation).
+
+**Repeated text shapes on DGX Spark.** Optional CUDA Graph replay lowered median single-query embedding time from 8.16 to 4.83 ms on one GB10. The capture call took 51–72 ms across six cases. Replay is off by default. [Reproduce the 900 paired measurements](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/cuda-graphs.md).
 
 ## Setup
 

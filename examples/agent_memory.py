@@ -44,8 +44,15 @@ async def run(database):
             message=first,
             source="Print review / turn 1",
         )
-        await call(client, "checkpoint", topic="print", goal="Print the A4 edition",
-                   receipts=["ev://" + prior["id"]])
+        action = {"tool": "print_preview", "arguments": {"paper": "A4", "copies": 1}}
+        (plan,) = await call(client, "checkpoint", topic="print", goal="Print the A4 edition",
+                             receipts=["ev://" + prior["id"]], action=action)
+        bound = {"topic": "print", "checkpoint_id": plan["id"]}
+        (matched,) = await call(client, "preflight", **bound, action=action)
+        assert matched["ok"]
+        changed = {"tool": "print_preview", "arguments": {"paper": "A4", "copies": 10}}
+        (blocked,) = await call(client, "preflight", **bound, action=changed)
+        assert blocked == {"ok": False, "reason": "action_changed"}
         (current,) = await call(
             client,
             "remember",
@@ -57,6 +64,9 @@ async def run(database):
         )
 
     async with connect(database) as client:
+        (stale,) = await call(client, "preflight", **bound, action=action)
+        assert not stale["ok"] and stale["reason"] == "receipt_review"
+        print("Preflight flagged a changed copy count and a superseded rule across two MCP sessions.")
         (versions,) = await call(client, "check_revisions", receipts=[prior["id"]])
         assert not versions["ok"] and versions["items"][0]["current_receipt"] == "ev://" + current["id"]
         hits = await call(client, "recall", query="print format", owner_only=True)

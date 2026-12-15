@@ -1,5 +1,11 @@
 # Upgrading to Elephas
 
+## v0.8.0
+
+Install with `uv tool install --upgrade 'elephas-mcp==0.8.0'`, verify `elephas --version` and restart existing MCP clients. Opening a notebook normally adds two checkpoint columns for optional Spark owner handles and an action digest. Old checkpoints keep their original IDs and have neither new binding. Save a new checkpoint to use [preflight](agents.md#match-a-specific-operation). Preflight opens existing notebooks read-only in the CLI. It cannot authorize or execute a tool.
+
+No Spark data migration is required. When a checkpoint includes Spark receipts, configure `ELEPHAS_SPARK_URL` in the host process before resuming it. A missing or unreachable service withholds that plan. Optional [GPU replay](benchmarks/cuda-graphs.md) defaults to off.
+
 ## v0.7.0
 
 Upgrade with `uv tool install --upgrade elephas-mcp`. Run `elephas --version` and reconnect existing MCP clients. When an older notebook opens, Elephas adds a column for optional checkpoint receipts. Existing checkpoints start with no dependencies. To protect a handoff, save a new checkpoint with explicit local rule IDs. Review any host logic that assumes a checkpoint always exists after saving one. An outdated checkpoint can now be withheld. [Version checks and Spark integration](agents.md#check-a-handoff-before-acting).

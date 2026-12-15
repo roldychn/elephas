@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from .context_pack import build_resume_pack
+from .preflight import check_dependencies
 from .retention import is_injected_prompt, is_private
 
 ELEPHAS_TOOL_PREFIXES = ("mcp__elephas__", "elephas_")
@@ -202,7 +203,11 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
         return {"checkpoint": None, "pinned_count": 0, "stdout": ""}
     prior = book.latest_checkpoint(topic=resolved_topic)
     receipts = prior.get("receipts") if prior else None
-    stale = bool(receipts) and not book.check_revisions(receipts)["ok"]
+    bound = prior and (prior.get("action_digest") or prior.get("spark_receipts"))
+    report = check_dependencies(book, prior)
+    stale = report is not None and not report["ok"]
+    if bound and stale:
+        return {"checkpoint": None, "pinned_count": 0, "stdout": "CHECKPOINT WITHHELD. Review bound receipts."}
     if stale:
         prior = None
     goal = (
@@ -215,7 +220,9 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
         if prior and prior.get("next_step")
         else "Run Elephas post-compact resume brief and verify pinned constraints before continuing."
     )
-    checkpoint = book.save_checkpoint(
+    # Keep the exact plan ID across automatic compaction. Only an explicit
+    # new checkpoint may replace a bound action or change its dependencies.
+    checkpoint = prior if bound else book.save_checkpoint(
         topic=resolved_topic,
         goal=goal[:500],
         next_step=next_step[:500],
@@ -263,7 +270,11 @@ def handle_post_compact(
     summary = str(payload.get("summary") or hints["last_summary"] or "").strip() or None
 
     prior = book.latest_checkpoint(topic=resolved_topic)
-    if prior and prior.get("receipts") and not book.check_revisions(prior["receipts"])["ok"]:
+    if prior and (prior.get("spark_receipts") or (
+        prior.get("receipts") and not book.check_revisions(prior["receipts"])["ok"]
+    )):
+        # The resume pack verifies Spark once. Avoid using any unverified
+        # remote-dependent goal as the retrieval query.
         prior = None
     task_query = (
         str(payload.get("task") or "").strip()

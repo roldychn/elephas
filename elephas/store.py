@@ -205,9 +205,14 @@ def image_info(data):
 
 
 class Notebook:
-    def __init__(self, path):
+    def __init__(self, path, *, read_only=False):
         self._reader = local()
         self.path = Path(path).expanduser().resolve()
+        self._read_only = read_only
+        if read_only:
+            if not self.path.is_file():
+                raise ValueError("Select an existing notebook")
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not self.path.exists():
             self.path.touch(mode=0o600, exist_ok=True)
@@ -301,26 +306,36 @@ class Notebook:
                     open_questions TEXT NOT NULL DEFAULT '[]',
                     source TEXT NOT NULL DEFAULT '',
                     at REAL NOT NULL,
-                    receipts TEXT NOT NULL DEFAULT '[]'
+                    receipts TEXT NOT NULL DEFAULT '[]',
+                    spark_receipts TEXT NOT NULL DEFAULT '[]',
+                    action_digest TEXT NOT NULL DEFAULT ''
                 );
                 CREATE INDEX IF NOT EXISTS checkpoints_topic_at ON checkpoints(topic, at DESC);
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(checkpoints)")}
-            if "receipts" not in columns:
+            defaults = {"receipts": "[]", "spark_receipts": "[]", "action_digest": ""}
+            if not defaults.keys() <= columns:
                 # Another process may be opening this older notebook at the same time.
                 db.execute("BEGIN IMMEDIATE")
                 columns = {row["name"] for row in db.execute("PRAGMA table_info(checkpoints)")}
-                if "receipts" not in columns:
-                    db.execute("ALTER TABLE checkpoints ADD COLUMN receipts TEXT NOT NULL DEFAULT '[]'")
+                for name, default in defaults.items():
+                    if name not in columns:
+                        db.execute(f"ALTER TABLE checkpoints ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
 
     @contextmanager
     def connect(self, write=False):
         if not write and self.in_read_snapshot:
             yield self._reader.db
             return
-        db = sqlite3.connect(self.path, timeout=20)
+        if self._read_only and write:
+            raise ValueError("This notebook was opened for verification only")
+        db = (sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True, timeout=3)
+              if self._read_only else sqlite3.connect(self.path, timeout=20))
         db.row_factory = sqlite3.Row
         try:
+            if self._read_only:
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA foreign_keys=ON")
             if write:
                 db.execute("BEGIN IMMEDIATE")
@@ -775,7 +790,12 @@ class Notebook:
         source="",
         at=None,
         receipts=None,
+        spark_receipts=None,
+        action=None,
     ):
+        from .preflight import action_digest
+        from .spark import owner_handles
+
         for label, val, bound, required in (
             ("topic", topic, 160, True),
             ("goal", goal, 2000, True),
@@ -794,11 +814,17 @@ class Notebook:
         identity = [topic.strip(), goal.strip(), (next_step or "").strip(), rej, oq, (source or "").strip(), stamp]
         if dependencies:
             identity.append(dependencies)
+        remote = owner_handles([] if spark_receipts is None else spark_receipts)
+        if action is not None and not (dependencies or remote):
+            raise ValueError("Bind at least one memory receipt before attaching an action")
+        digest = action_digest(action) if action is not None else ""
+        if remote or digest:
+            identity.append({"spark_receipts": remote, "action_digest": digest})
         uid = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()[:32]
         with self.connect(write=True) as db:
             db.execute(
-                "INSERT OR IGNORE INTO checkpoints(id,topic,goal,next_step,rejected,open_questions,source,at,receipts) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO checkpoints(id,topic,goal,next_step,rejected,open_questions,source,at,"
+                "receipts,spark_receipts,action_digest) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     uid,
                     topic.strip(),
@@ -809,6 +835,8 @@ class Notebook:
                     (source or "").strip(),
                     stamp,
                     json.dumps(dependencies),
+                    json.dumps(remote),
+                    digest,
                 ),
             )
             row = db.execute("SELECT * FROM checkpoints WHERE id=?", (uid,)).fetchone()
@@ -827,6 +855,8 @@ class Notebook:
             "at": row["at"],
             "recorded_at": iso(row["at"]),
             "receipts": json.loads(row["receipts"]),
+            "spark_receipts": json.loads(row["spark_receipts"]),
+            "action_digest": row["action_digest"],
         }
 
     def latest_checkpoint(self, topic=None, *, as_of=None):

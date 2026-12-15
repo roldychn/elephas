@@ -20,6 +20,7 @@ from transformers import (
 )
 
 from .nvfp4_ops import MXFP8Linear, NVFP4Linear
+from .text_graphs import TextGraphs
 
 NVFP4_MODEL_ID = "nvidia/Nemotron-3.5-Rerank-1B-NVFP4"
 NVFP4_REVISION = "0f4b9b908e6ea0ae6669e9158672f899ef9fb307"
@@ -76,6 +77,7 @@ class NemotronReranker:
                 f"expected NVFP4 {NVFP4_REVISION} (recommended) or BF16 {BF16_REVISION}"
             )
 
+        self.graphs = TextGraphs(None if self._quantized else 0)
         self._cache = OrderedDict()
         self._cache_max = max(
             0, int(os.environ.get("ELEPHAS_RERANK_SCORE_CACHE_MAX", "1024"))
@@ -251,6 +253,10 @@ class NemotronReranker:
 
     @torch.inference_mode()
     def logits(self, pairs):
+        with self.graphs.lock:
+            return self._logits(pairs)
+
+    def _logits(self, pairs):
         if not pairs:
             return []
         messages = [
@@ -287,11 +293,8 @@ class NemotronReranker:
                 for k, v in inputs.items()
             }
             if self._quantized:
-                hidden = self.model(**data).last_hidden_state
-                mask = data["attention_mask"]
-                pooled = (
-                    hidden.masked_fill(~mask[..., None].bool(), 0).sum(1)
-                    / mask.sum(1)[:, None]
+                pooled = self.graphs.pooled(
+                    self.model, data, padded=any(lengths[i] != width for i in group)
                 )
                 logits.append(
                     torch.nn.functional.linear(

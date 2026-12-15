@@ -36,6 +36,10 @@ export ELEPHAS_RERANK_DIR="$(hf download nvidia/Nemotron-3.5-Rerank-1B-NVFP4 --r
 python examples/check_blackwell.py
 ```
 
+### Repeated text shapes
+
+For a dedicated process, run `python -m elephas.gpu.bench_graphs --runs 50` after setting the snapshot directories. `ELEPHAS_CUDA_GRAPHS=3` enables up to three exact shapes per tower. Leave the default of zero for one-off queries. [GB10 timings, input checks and capture cost](benchmarks/cuda-graphs.md).
+
 ## RTX Spark on Windows 11 Arm64
 
 Use native **Arm64 Python 3.12**, the NVIDIA driver for RTX Spark and CUDA-compatible Windows Arm64 wheels. NVIDIA's Windows repository has the CPython 3.12 torch and torchvision builds used in this recipe. The Windows model extra selects safetensors 0.8.0, which publishes a native Arm64 wheel. Start in PowerShell in the checkout. The explicit interpreter paths work with the default PowerShell script execution policy. [NVIDIA porting guide](https://developer.nvidia.com/topics/ai/local-ai/port-apps) · [NVIDIA Windows Arm64 PyTorch setup](https://forums.developer.nvidia.com/t/rtx-spark-getting-started-with-development/385976)

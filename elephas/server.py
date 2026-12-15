@@ -1,5 +1,6 @@
 import base64
 import binascii
+import io
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -119,7 +120,7 @@ def serve(book, port, engine=None, demo=False):
                 if parts[3] == "image":
                     mime, data = book.asset(parts[2])
                     return self.send(200, data, mime)
-            if method == "POST" and path in {"/api/notes", "/api/similar", "/api/checkpoints", "/api/resume"}:
+            if method == "POST" and path in {"/api/notes", "/api/similar", "/api/checkpoints", "/api/resume", "/api/preflight"}:
                 if self.headers.get_content_type() != "application/json":
                     return self.send(415, {"error": "Use application/json"})
                 n = int(self.headers.get("Content-Length", "0"))
@@ -127,10 +128,23 @@ def serve(book, port, engine=None, demo=False):
                     return self.send(
                         413, {"error": "Missing or oversized request body"}
                     )
-                payload = json.loads(self.rfile.read(n))
+                if path in {"/api/checkpoints", "/api/preflight"}:
+                    from .preflight import read_object
+
+                    if n > 65536:
+                        return self.send(413, {"error": "Oversized checkpoint or action"})
+                    payload = read_object(io.BytesIO(self.rfile.read(n)))
+                else:
+                    payload = json.loads(self.rfile.read(n))
                 if not isinstance(payload, dict):
                     raise ValueError("Expected a JSON object")
                 image = decode_image(payload.pop("image_b64", None))
+                if path == "/api/preflight":
+                    from .preflight import preflight
+
+                    return self.send(200, preflight(
+                        book, payload.get("topic"), payload.get("checkpoint_id"), payload.get("action"),
+                    ))
                 if path == "/api/checkpoints":
                     return self.send(
                         201,
@@ -141,6 +155,8 @@ def serve(book, port, engine=None, demo=False):
                             rejected=payload.get("rejected"),
                             open_questions=payload.get("open_questions"),
                             receipts=payload.get("receipts"),
+                            spark_receipts=payload.get("spark_receipts"),
+                            action=payload.get("action"),
                             source=payload.get("source", ""),
                             at=payload.get("at"),
                         ),

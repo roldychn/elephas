@@ -13,7 +13,7 @@ def _version() -> str:
     try:
         return pkg_version("elephas-mcp")
     except PackageNotFoundError:
-        return "0.7.0"
+        return "0.8.0"
 
 
 def home():
@@ -23,6 +23,8 @@ def home():
 
 
 def main(argv=None):
+    from .guard import add_commands
+
     p = argparse.ArgumentParser(
         prog="elephas",
         description="Keep decisions, source quotes and original images together.",
@@ -124,11 +126,20 @@ def main(argv=None):
     ckpt.add_argument("--open-question", action="append", default=[])
     ckpt.add_argument("--source", default="")
     ckpt.add_argument("--receipt", action="append", default=[], help="local rule this task relies on (repeatable)")
+    ckpt.add_argument("--spark-receipt", action="append", default=[], help="Spark owner receipt (repeatable)")
+    ckpt.add_argument("--action-file", type=Path, help="non-secret JSON {tool, arguments}, use - for stdin")
     ckpt.add_argument("--json", action="store_true")
+    guard = sub.add_parser("preflight", help="match the original plan, dependencies and proposed action")
+    guard.add_argument("--topic", required=True)
+    guard.add_argument("--checkpoint-id", required=True)
+    guard.add_argument("--action-file", required=True, type=Path, help="JSON {tool, arguments}, use - for stdin")
+    add_commands(sub)
     verify = sub.add_parser("verify", help="check explicit memory versions before acting (exit 2 for review)")
     verify.add_argument("receipts", nargs="+", help="receipt IDs or ev:// handles")
     verify.add_argument("--spark", action="store_true", help="check owner evidence on ELEPHAS_SPARK_URL")
-    verify.add_argument("--summary-file", type=Path, help="also audit a Spark handoff locally, use - for stdin")
+    mode = verify.add_mutually_exclusive_group()
+    mode.add_argument("--summary-file", type=Path, help="also audit a Spark handoff locally, use - for stdin")
+    mode.add_argument("--choice-file", type=Path, help="compare exact Spark {question, answer} locally, use - for stdin")
     res_cmd = sub.add_parser(
         "resume",
         help="recover verified working state after compaction and optionally audit a summary",
@@ -214,7 +225,40 @@ def main(argv=None):
         p.exit(1, f"elephas: {exc}\n")
 
 
+def _object(path):
+    from .preflight import read_object
+
+    if str(path) == "-":
+        return read_object(sys.stdin)
+    with path.open(encoding="utf-8") as stream:
+        return read_object(stream)
+
+
+def _report(report):
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if not report["ok"]:
+        raise SystemExit(2)
+
+
 def run(a):
+    if a.cmd in {"bind", "unbind", "guard"}:
+        from .guard import run_command
+
+        return run_command(a.db or home() / "notebook.sqlite", a, _object)
+    if a.cmd == "preflight":
+        from .preflight import preflight
+
+        path = a.db or home() / "notebook.sqlite"
+        if not path.is_file():
+            return _report({"ok": False, "reason": "notebook_missing"})
+        import sqlite3
+
+        action = _object(a.action_file)
+        try:
+            report = preflight(Notebook(path, read_only=True), a.topic, a.checkpoint_id, action)
+        except (sqlite3.Error, IndexError, KeyError, json.JSONDecodeError):
+            report = {"ok": False, "reason": "notebook_unavailable"}
+        return _report(report)
     if a.cmd == "verify":
         if a.spark:
             from .spark import verify_receipts
@@ -226,18 +270,18 @@ def run(a):
                 text = sys.stdin.read() if str(a.summary_file) == "-" else a.summary_file.read_text(encoding="utf-8")
                 if not text.strip():
                     raise ValueError("Please supply a non-empty summary")
-            report = verify_receipts(os.getenv("ELEPHAS_SPARK_URL"), a.receipts, summary=text)
+            choice = _object(a.choice_file) if a.choice_file is not None else None
+            report = verify_receipts(os.getenv("ELEPHAS_SPARK_URL"), a.receipts, summary=text, choice=choice)
         else:
+            if a.choice_file is not None:
+                raise ValueError("Choice verification requires --spark")
             if a.summary_file is not None:
                 raise ValueError("For local summary checks use resume --summary-file")
             path = a.db or home() / "notebook.sqlite"
             if not path.is_file():
                 raise ValueError("Select an existing notebook to verify receipts")
             report = Notebook.verify_existing(path, a.receipts)
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-        if not report["ok"]:
-            raise SystemExit(2)
-        return
+        return _report(report)
     if a.cmd == "rescue":
         from .rescue import SUMMARIES, replay
 
@@ -410,6 +454,8 @@ def run(a):
             open_questions=a.open_question,
             source=a.source,
             receipts=a.receipt,
+            spark_receipts=a.spark_receipt,
+            action=_object(a.action_file) if a.action_file is not None else None,
         )
         print(json.dumps(saved, ensure_ascii=False, indent=2) if a.json else saved["id"])
     elif a.cmd == "resume":
@@ -515,7 +561,7 @@ def main_mcp(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
     known = {
         "doctor", "demo", "rescue", "serve", "remember", "revise", "from-turn",
-        "recall", "pack", "checkpoint", "verify", "resume", "history", "revert", "expand", "consolidate", "original",
+        "recall", "pack", "checkpoint", "verify", "preflight", "bind", "unbind", "guard", "resume", "history", "revert", "expand", "consolidate", "original",
         "index", "forget-chain", "hook", "install", "mcp",
     }
     root_args = []

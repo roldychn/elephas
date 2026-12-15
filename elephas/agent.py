@@ -104,11 +104,14 @@ def start(book, engine=None):
         open_questions: list[str] | None = None,
         source: str = "",
         receipts: list[str] | None = None,
+        spark_receipts: list[str] | None = None,
+        action: dict | None = None,
     ) -> dict:
         """Save a compact structured state capsule before context compaction or session handoff.
         Records the active goal, next step, rejected dead-ends (so a post-compaction session never
-        repeats them), and open questions. Pass the local memory receipts this task
-        depends on to withhold outdated instructions on resume."""
+        repeats them), and open questions. Bind local or Spark owner receipts to withhold
+        stale plans. For a later preflight, pass a non-secret action with tool and arguments.
+        Keep the returned ID. Obtain permission separately."""
         return book.save_checkpoint(
             topic=topic,
             goal=goal,
@@ -117,7 +120,17 @@ def start(book, engine=None):
             open_questions=open_questions,
             source=source,
             receipts=receipts,
+            spark_receipts=spark_receipts,
+            action=action,
         )
+
+    @mcp.tool()
+    def preflight(topic: str, checkpoint_id: str, action: dict) -> dict:
+        """Immediately before acting, recheck the saved ID, receipts and exact {tool, arguments}.
+        Stop for review if ok is false. This neither authorizes nor executes the action."""
+        from .preflight import preflight as check
+
+        return check(book, topic, checkpoint_id, action)
 
     @mcp.tool()
     def resume(
