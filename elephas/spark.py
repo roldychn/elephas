@@ -1,11 +1,21 @@
 """Adapter to an HTTP Spark RAG retrieval API. Configured by the host operator."""
 
+import hashlib
 import ipaddress
 import json
+import re
+import time
 from urllib.parse import quote, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 _STDLIB_URLOPEN = urlopen
+_OWNER_SOURCE = r"user_(?:codex|hermes|telegram|claude_code|antigravity(?:_[a-z0-9-]+)?)_[a-f0-9]{16}"
+_OWNER_RECEIPT = re.compile(rf"(?P<source>{_OWNER_SOURCE})_[a-f0-9]{{16}}")
+_MAX_RECEIPTS = 50  # The Spark batch API returns at most this many results.
+_STALE_STATUSES = {"inactive", "stale", "superseded", "expired", "reverted", "contested"}
+_QUOTE_LABEL = re.compile(r"^用户原话[：:]\s*", re.M)
+_CONTEXT_LABEL = re.compile(r"^对话上下文[：:]", re.M)
+_SOURCE_LABEL = re.compile(r"^来源[：:]", re.M)
 
 
 def _is_local_host(host):
@@ -89,6 +99,170 @@ def retrieve(
 def fetch_evidence(base, ids, *, include_lineage=True):
     """L1 Progressive Disclosure: batch fetch verbatim text and lineage from Spark RAG."""
     return _post(base, "/api/evidence/batch", {"ids": list(ids), "include_lineage": bool(include_lineage)})
+
+
+def _spark_receipt_id(receipt):
+    if not isinstance(receipt, str):
+        return None
+    uid = receipt.strip().removeprefix("ev://")
+    return uid if len(uid) <= 128 and _OWNER_RECEIPT.fullmatch(uid) else None
+
+
+def _owner_quote(row, uid):
+    """Extract a bound owner's quote without treating preceding synthesized wording as evidence."""
+    source = _OWNER_RECEIPT.fullmatch(uid).group("source")
+    if (
+        row.get("source") != source or row.get("source_type") != "agent_session"
+        or row.get("trust_tier") != "owner_quote"
+    ):
+        return None, False
+    tags = row.get("tags")
+    if isinstance(tags, str):
+        try:
+            tags = json.loads(tags)
+        except ValueError:
+            return None, False
+    if not isinstance(tags, list) or not all(tag in tags for tag in ("user-authored", "evidence-bound")):
+        return None, False
+    text = row.get("text")
+    if not isinstance(text, str) or re.search(r"\bREDACTED\b", text, re.I):
+        return None, False
+    # Spark generates the receipt from the source and its exact stored text.
+    try:
+        checksum = hashlib.sha1(f"{source}\0{text}".encode("utf-8")).hexdigest()[:16]
+    except UnicodeEncodeError:
+        return None, False
+    if uid != f"{source}_{checksum}":
+        return None, False
+    starts = list(_QUOTE_LABEL.finditer(text))
+    ends = list(_SOURCE_LABEL.finditer(text))
+    if len(starts) != 1 or len(ends) != 1 or starts[0].end() >= ends[0].start():
+        return None, False
+    quote = text[starts[0].end():ends[0].start()]
+    context = _CONTEXT_LABEL.search(quote)
+    return quote[:context.start() if context else None].strip() or None, bool(context)
+
+
+def _spark_revision_status(row, uid, now):
+    status = row.get("status")
+    if isinstance(status, str) and status in _STALE_STATUSES:
+        return status
+    if status != "active":
+        return "unverified"
+    starts, ends = row.get("valid_from"), row.get("valid_until")
+    if not all(type(value) in (int, float) and 0 <= value < 253402300800 for value in (starts, ends)):
+        return "unverified"
+    if starts > now:
+        return "not_yet_valid"
+    if ends and ends <= now:
+        return "expired"
+
+    lineage = row.get("lineage")
+    if not isinstance(lineage, dict) or lineage.get("root_id") != uid:
+        return "unverified"
+    nodes, edges = lineage.get("nodes"), lineage.get("edges")
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        return "unverified"
+    graph_status = {}
+    for node in nodes:
+        if not isinstance(node, dict) or not isinstance(node.get("id"), str) or not isinstance(node.get("status"), str):
+            return "unverified"
+        if node["id"] in graph_status:
+            return "unverified"
+        graph_status[node["id"]] = node["status"]
+    if uid in graph_status and graph_status[uid] != "active":
+        graph_value = graph_status[uid]
+        return graph_value if graph_value in _STALE_STATUSES else "unverified"
+    for edge in edges:
+        if not isinstance(edge, dict):
+            return "unverified"
+        source, target, relation = (edge.get(key) for key in ("from_id", "to_id", "edge_type"))
+        if not all(isinstance(value, str) for value in (source, target, relation)):
+            return "unverified"
+        if relation == "contested_with" and uid in (source, target):
+            other = graph_status.get(target if source == uid else source)
+            if other is None or other not in _STALE_STATUSES - {"contested"}:
+                return "contested"
+        if relation == "supersedes" and target == uid and source != uid:
+            if graph_status.get(source) != "reverted":
+                return "superseded"
+    return "current"
+
+
+def _spark_summary_result(summary, original, contextual, uid):
+    from .context_pack import audit_summary
+
+    audit = audit_summary(
+        None, summary, items=[{
+            "id": uid, "title": "", "quote": original, "recorded_at": "",
+            "source": "", "superseded_quotes": [],
+        }],
+    )
+    if audit["needs_review"]:
+        return {
+            "summary_status": "needs_review",
+            "changed_qualifiers": audit["needs_review"][0]["changed_qualifiers"],
+        }
+    if audit["missing_constraints"]:
+        return {"summary_status": "missing_constraint"}
+    # Require a complete verbatim quote even if the heuristic auditor found no warning.
+    # A quote requiring the original option context cannot be verified by its words alone.
+    quote = " ".join(original.split())
+    candidates = {" ".join(summary.split())}
+    candidates.update(
+        " ".join(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).split())
+        for line in re.split(r"\r?\n|(?<=[.?!])\s+|(?<=[。！？])", summary)
+    )
+    checked = not contextual and quote in candidates
+    return {"summary_status": "preserved" if checked else "unverified"}
+
+
+def verify_receipts(base, receipts, *, summary=None):
+    """Check source-bound Spark receipts and optionally audit a handoff summary locally.
+
+    Only receipt IDs go to Spark. The returned statuses contain no stored or incoming text.
+    """
+    if not isinstance(receipts, (list, tuple)) or len(receipts) > _MAX_RECEIPTS:
+        raise ValueError(f"Provide a list of up to {_MAX_RECEIPTS} Spark owner receipts")
+    if summary is not None and (not isinstance(summary, str) or not summary.strip()):
+        raise ValueError("Provide a non-empty summary")
+    ids = list(dict.fromkeys(_spark_receipt_id(value) for value in receipts))
+    query_ids = [uid for uid in ids if uid is not None]
+    rows = {}
+    if query_ids:
+        try:
+            response = fetch_evidence(base, query_ids)
+        except (OSError, ValueError):
+            response = {}
+        entries = response.get("items") if isinstance(response, dict) else None
+        missing = response.get("missing") if isinstance(response, dict) else None
+        if (
+            isinstance(entries, list) and isinstance(missing, list)
+            and response.get("count") == len(entries) and not response.get("error")
+        ):
+            for row in entries:
+                if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] in query_ids:
+                    uid = row["id"]
+                    rows[uid] = None if uid in rows or uid in missing else row
+    now = time.time()
+    results = []
+    for uid in ids:
+        result = {"receipt": f"ev://{uid}" if uid else None, "status": "invalid" if uid is None else "unavailable"}
+        if uid is not None and rows.get(uid) is not None:
+            row = rows[uid]
+            result["status"] = _spark_revision_status(row, uid, now)
+            if result["status"] == "current":
+                original, contextual = _owner_quote(row, uid)
+                if original is None:
+                    result["status"] = "unverified"
+                elif summary is not None:
+                    result.update(_spark_summary_result(summary, original, contextual, uid))
+        results.append(result)
+    ok = bool(results) and all(
+        result["status"] == "current" and (summary is None or result.get("summary_status") == "preserved")
+        for result in results
+    )
+    return {"ok": ok, "checked_count": len(query_ids), "items": results}
 
 
 def revert(base, reverts_id, *, restore_id="", reason="", actor="elephas"):

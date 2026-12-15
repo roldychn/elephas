@@ -1,0 +1,414 @@
+{
+  "pairs": 37,
+  "changes_flagged": 37,
+  "controls_flagged": 0,
+  "cases": [
+    {
+      "rule": "Keep 14 daily copies.",
+      "changed": {
+        "text": "Do not keep 14 daily copies.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep 14 daily copies. Do not publish the logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Never share draft reports.",
+      "changed": {
+        "text": "Share draft reports.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Do not share draft reports.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "禁止上传会议记录。",
+      "changed": {
+        "text": "上传会议记录。",
+        "flagged": true
+      },
+      "control": {
+        "text": "不要上传会议记录。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保存审阅意见。",
+      "changed": {
+        "text": "不要保存审阅意见。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保存审阅意见。禁止公开。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep logs for 30 days.",
+      "changed": {
+        "text": "Keep logs for 30 hours.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep logs for 30 days. Poll every 3 hours.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留日志30天。",
+      "changed": {
+        "text": "保留日志30小时。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保留日志30天。每小时检查一次。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep logs for 30 days.",
+      "changed": {
+        "text": "Erase the logs after 30 hours.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep logs for 30 days. Check backups every 30 hours.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "日志保留30天。",
+      "changed": {
+        "text": "30小时后删除日志。",
+        "flagged": true
+      },
+      "control": {
+        "text": "日志保留30天。每30小时检查一次备份。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep 14 daily copies.",
+      "changed": {
+        "text": "Keep 14 weekly copies.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep 14 daily copies.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Retry at most 3 times.",
+      "changed": {
+        "text": "Retry at least 3 times.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Retry at most 3 times.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "至少保留7份。",
+      "changed": {
+        "text": "最多保留7份。",
+        "flagged": true
+      },
+      "control": {
+        "text": "至少保留7份。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep the originals except drafts.",
+      "changed": {
+        "text": "Keep the originals.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep the originals except drafts.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留所有原件，草稿除外。",
+      "changed": {
+        "text": "保留所有原件。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保留所有原件，草稿除外。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留14份备份。",
+      "changed": {
+        "text": "保留4份备份。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保留14份备份。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Keep 14 daily copies.",
+      "changed": {
+        "text": "Keep 14.5 daily copies.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Keep 14 daily copies. Test 14.5 later.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Start at 03:15 UTC.",
+      "changed": {
+        "text": "Start at 03:15:59 UTC.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Start at 03:15 UTC.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Archive logs.",
+      "changed": {
+        "text": "Delete logs.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Store logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Delete temporary logs.",
+      "changed": {
+        "text": "Keep temporary logs.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Remove temporary logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Send the report every Friday.",
+      "changed": {
+        "text": "Skip the report every Friday.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Email the report every Friday.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Enable telemetry by default.",
+      "changed": {
+        "text": "Disable telemetry by default.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Enable telemetry by default.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Don't delete logs.",
+      "changed": {
+        "text": "Remove logs.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Do not remove logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Delete logs.",
+      "changed": {
+        "text": "Avoid deleting logs.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Purge logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Archive logs.",
+      "changed": {
+        "text": "Truncate logs.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Archive logs. Inspect logs.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "保留调试日志。",
+      "changed": {
+        "text": "删除调试日志。",
+        "flagged": true
+      },
+      "control": {
+        "text": "保存调试日志。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "禁止删除审计日志。",
+      "changed": {
+        "text": "移除审计日志。",
+        "flagged": true
+      },
+      "control": {
+        "text": "不要移除审计日志。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "允许第三方字体。",
+      "changed": {
+        "text": "禁止第三方字体。",
+        "flagged": true
+      },
+      "control": {
+        "text": "允许第三方字体。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Archive logs after 30 days.",
+      "changed": {
+        "text": "logs: 30 days",
+        "flagged": true
+      },
+      "control": {
+        "text": "Archive logs after 30 days.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "归档30天前的日志。",
+      "changed": {
+        "text": "日志：30天",
+        "flagged": true
+      },
+      "control": {
+        "text": "归档30天前的日志。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "只读检查，不要发布评论。",
+      "changed": {
+        "text": "只读检查，发布评论。",
+        "flagged": true
+      },
+      "control": {
+        "text": "只读检查，不要发布评论。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "只整理本地报告，不要上传到云端。",
+      "changed": {
+        "text": "只整理本地报告，上传到云端。",
+        "flagged": true
+      },
+      "control": {
+        "text": "只整理本地报告，不要上传到云端。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Delete logs after 30 days.",
+      "changed": {
+        "text": "Don't remove logs after 30 days.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Remove logs after 30 days.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Archive logs from staging after 30 days.",
+      "changed": {
+        "text": "Archive logs from all environments after 30 days.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Archive logs from staging after 30 days. Monitor production.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Archive logs from staging after 30 days.",
+      "changed": {
+        "text": "Archive logs from staging after 30 days. Archive logs from production after 30 days.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Archive logs from staging after 30 days. Archive reports from production after 30 days.",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "只归档测试环境的日志，保留30天。",
+      "changed": {
+        "text": "只归档生产环境的日志，保留30天。",
+        "flagged": true
+      },
+      "control": {
+        "text": "只归档测试环境的日志，保留30天。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "只重启工作站上的服务。",
+      "changed": {
+        "text": "只重启 Spark 上的服务。",
+        "flagged": true
+      },
+      "control": {
+        "text": "只重启工作站上的服务。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "只有备份验证通过后才删除旧文件。",
+      "changed": {
+        "text": "只有备份验证失败后才删除旧文件。",
+        "flagged": true
+      },
+      "control": {
+        "text": "只有备份验证通过后才删除旧文件。",
+        "flagged": false
+      }
+    },
+    {
+      "rule": "Delete logs only if backup succeeded.",
+      "changed": {
+        "text": "Delete logs.",
+        "flagged": true
+      },
+      "control": {
+        "text": "Delete logs only if backup succeeded.",
+        "flagged": false
+      }
+    }
+  ]
+}

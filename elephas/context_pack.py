@@ -13,9 +13,11 @@ Addresses four failure modes across both small constrained-context models and 10
 """
 
 import re
+import time
 
-from .qualifiers import changed_qualifiers, clause_index
-from .store import _QUERY_STOPWORDS, base_cautions, tokens
+from .qualifiers import analyze_qualifiers, clause_index
+from .scope_checks import changed_scope
+from .store import _QUERY_STOPWORDS, base_cautions, iso, tokens
 
 _FACET_SPLIT_RE = re.compile(
     r"(?:\n+|;\s*|；\s*|\(\d+\)\s*|\d+[.)、]\s*|,\s+(?:and\s+)?|\s+and\s+|\s+as well as\s+|，|、|以及|并且|还有|和(?=[^，。；]{2,}))",
@@ -386,7 +388,8 @@ def audit_summary(
     for item in items:
         struct = _structural_markers(item["quote"])
         terms = _content_terms(item["quote"])
-        qualifiers = changed_qualifiers(item["quote"], summary_index)
+        qualifiers, clause_ok = analyze_qualifiers(item["quote"], summary_index)
+        qualifiers = sorted(set(qualifiers).union(changed_scope(item["quote"], summary)))
         if not struct and not terms and not qualifiers:
             continue
         struct_miss = [m for m in struct if not _marker_present(m, summary_lower, numbers)]
@@ -436,7 +439,8 @@ def audit_summary(
                 "current_quote": item["quote"], "changed_qualifiers": qualifiers,
             })
         elif (any(re.search(r"\d", m) or m.startswith("--") for m in struct_miss)
-              or (struct and struct_ratio < 0.5) or (not sem_ok and term_ratio < 0.35)):
+              or (struct and struct_ratio < 0.5)
+              or (not sem_ok and not clause_ok and term_ratio < 0.35)):
             missing.append(
                 {
                     "id": item["id"],
@@ -478,6 +482,13 @@ def build_resume_pack(
     allow_low_confidence=False,
 ):
     """Re-hydrate an agent after context compaction or across sessions without duplicating quotes."""
+    # Use the same point in revision history for both halves of a bound handoff.
+    # A separate verify immediately before execution still checks the latest state.
+    moment = as_of if as_of is not None else iso(time.time())
+    ckpt = book.latest_checkpoint(topic=topic, as_of=moment)
+    dependencies = ckpt.get("receipts") if ckpt else None
+    if dependencies:
+        as_of = moment
     pack = build_context_pack(
         book,
         task,
@@ -489,7 +500,8 @@ def build_resume_pack(
         include_pinned=include_pinned,
         allow_low_confidence=allow_low_confidence,
     )
-    ckpt = book.latest_checkpoint(topic=topic, as_of=as_of)
+    revision_check = book.check_revisions(dependencies, as_of=as_of) if dependencies else None
+    stale_checkpoint = revision_check is not None and not revision_check["ok"]
 
     audit = None
     repair_tags = {}
@@ -509,7 +521,7 @@ def build_resume_pack(
             stale = ",".join(r["stale_markers_in_summary"])
             repair_tags[r["id"]] = f"[REGRESSION IN SUMMARY: stale {stale}]"
         for finding in audit["needs_review"]:
-            cues = ", ".join(finding["changed_qualifiers"])
+            cues = ", ".join(cue.replace("_", " ") for cue in finding["changed_qualifiers"])
             repair_tags[finding["id"]] = f"[VERIFY {cues.upper()} IN SUMMARY]"
         for m in audit["missing_constraints"]:
             repair_tags[m["id"]] = "[DROPPED BY COMPACTION]"
@@ -573,7 +585,16 @@ def build_resume_pack(
             f"{len(audit['missing_constraints'])} missing constraint(s).{qualifier_note} Check current quotes.",
             before=True,
         )
-    if ckpt is not None:
+    if stale_checkpoint:
+        # Never present a stale goal or next step as an instruction, even to
+        # brief-only clients. Keep the warning visible under a tight budget.
+        omissions.append("checkpoint")
+        warning = "CHECKPOINT WITHHELD. Verify changed or unavailable receipts before acting."
+        if not add_section(warning, before=True):
+            sections[:] = [warning]
+            if "evidence" not in omissions:
+                omissions.append("evidence")
+    elif ckpt is not None:
         lines = [f"CHECKPOINT ({ckpt['topic']} · {ckpt['recorded_at']}):", f"  Goal: {ckpt['goal']}"]
         if ckpt["next_step"]:
             lines.append(f"  Next step: {ckpt['next_step']}")
@@ -598,7 +619,8 @@ def build_resume_pack(
         "omitted": omissions,
         "abstained": pack["abstained"],
         "confidence": pack["confidence"],
-        "checkpoint": ckpt,
+        "checkpoint": None if stale_checkpoint else ckpt,
+        "revision_check": revision_check,
         "summary_audit": audit,
         "context_pack": pack,
         "image_receipts": image_refs,

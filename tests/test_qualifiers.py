@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from elephas.context_pack import audit_summary, build_resume_pack
+from elephas.qualifiers import changed_qualifiers, clause_index
 from elephas.rescue import replay
 from elephas.store import Notebook
 
@@ -150,3 +151,132 @@ class QualifierTests(unittest.TestCase):
             report["audit"]["needs_review"][0]["changed_qualifiers"], ["exception"]
         )
         self.assertFalse(target.exists())
+
+    def test_action_groups_flag_effect_changes_and_ignore_same_group_synonyms(self):
+        for rule, summary in (
+            ("Archive logs.", "Delete logs."),
+            ("Archive logs after 30 days.", "Delete logs after 30 days."),
+            ("Keep 14 daily copies.", "Purge 14 daily copies."),
+            ("Store audit logs.", "Erase audit logs."),
+            ("Delete temporary logs.", "Keep temporary logs."),
+            ("Send the report every Friday.", "Skip the report every Friday."),
+            ("Enable telemetry by default.", "Disable telemetry by default."),
+            ("Allow third-party fonts.", "Forbid third-party fonts."),
+            ("Debug logs are retained for 30 days.", "Debug logs are deleted for 30 days."),
+            ("Only keep debug logs.", "Only delete debug logs."),
+            ("保留调试日志。", "删除调试日志。"),
+            ("归档旧日志。", "清除旧日志。"),
+            ("仅保留12小时。", "仅删除12小时。"),
+            ("启用匿名遥测。", "禁用匿名遥测。"),
+        ):
+            with self.subTest(changed=(rule, summary)):
+                result = replay(summary, rule=rule, budget=128)
+                (finding,) = result["audit"]["needs_review"]
+                self.assertEqual(finding["changed_qualifiers"], ["action"])
+                self.assertIn("VERIFY ACTION", result["brief"])
+
+        for rule, summary in (
+            ("Delete logs.", "Remove logs."),
+            ("Delete temporary logs.", "Purge temporary logs."),
+            ("Archive audit logs.", "Store audit logs."),
+            ("Keep logs for 30 days.", "Retain logs for 30 days."),
+            ("Keep logs for 30 days.", "Delete logs after 30 days."),
+            ("日志保留30天。", "30天后删除日志。"),
+            ("删除旧日志。", "移除旧日志。"),
+            ("保留原始文件。", "保存原始文件。"),
+        ):
+            with self.subTest(quiet=(rule, summary)):
+                self.assertFalse(replay(summary, rule=rule)["audit"]["drift_detected"])
+
+    def test_negation_stays_orthogonal_across_synonyms_modals_and_bullets(self):
+        for rule, summary in (
+            ("Delete logs.", "Don't delete logs."),
+            ("Don't delete logs.", "Remove logs."),
+            ("Delete logs.", "Never remove logs."),
+            ("Do not archive draft logs.", "Store draft logs."),
+            ("Delete logs.", "Cannot delete logs."),
+            ("Delete logs.", "Can't delete logs."),
+            ("Delete logs.", "Should not delete logs."),
+            ("Delete logs.", "Must not delete logs."),
+            ("Delete logs.", "No longer delete logs."),
+            ("Delete logs.", "Avoid deleting logs."),
+            ("Delete logs.", "Stop deleting logs."),
+            ("Keep logs.", "Do not keep the logs."),
+            ("Keep logs.", "- Do not keep logs."),
+            ("Must delete logs.", "Must not delete logs."),
+            ("Users must delete logs.", "Users must not delete logs."),
+            ("Always sign webhooks.", "Never sign webhooks."),
+            ("Encrypt backups.", "Avoid encrypting backups."),
+            ("保留调试日志。", "不再保留调试日志。"),
+            ("禁止删除审计日志。", "移除审计日志。"),
+            ("允许第三方字体。", "禁止第三方字体。"),
+            ("删除日志。", "不删除日志。"),
+            ("删除日志。", "请勿删除日志。"),
+            ("删除日志。", "别删除日志。"),
+            ("禁止使用旧接口。", "使用旧接口。"),
+        ):
+            with self.subTest(negated=(rule, summary)):
+                (finding,) = replay(summary, rule=rule)["audit"]["needs_review"]
+                self.assertEqual(finding["changed_qualifiers"], ["negation"])
+
+        # Double-polarity transitions stay conservative so "Don't archive -> Delete" cannot slip through.
+        (double_flip,) = replay("Delete logs.", rule="Don't archive logs.")["audit"]["needs_review"]
+        self.assertEqual(double_flip["changed_qualifiers"], ["action", "negation"])
+
+        # Equivalent negated synonyms and non-negation Chinese compounds must stay quiet.
+        for rule, summary in (
+            ("Don't delete logs.", "Do not remove logs."),
+            ("Never archive drafts.", "Don't store drafts."),
+            ("不要删除日志。", "禁止移除日志。"),
+            ("禁止使用旧接口。", "不要使用旧接口。"),
+            ("按级别保留日志。", "按级别保留日志。"),
+            ("不同版本单独归档。", "不同版本单独归档。"),
+        ):
+            with self.subTest(quiet=(rule, summary)):
+                self.assertFalse(replay(summary, rule=rule)["audit"]["drift_detected"])
+
+        # Partial multi-clause match must still flag a dropped second clause.
+        partial = replay("Do not remove logs.", rule="Don't delete logs. Encrypt backups.")
+        self.assertTrue(partial["audit"]["drift_detected"])
+        self.assertTrue(partial["audit"]["missing_constraints"])
+
+        # Double negation is ignored conservatively rather than guessed.
+        self.assertEqual(
+            changed_qualifiers("Delete logs.", clause_index("Do not never delete logs.")),
+            [],
+        )
+
+    def test_unknown_verbs_go_to_needs_review_only_when_changed_without_preservation(self):
+        for rule, summary in (
+            ("Keep logs for 30 days.", "Truncate logs for 30 days."),
+            ("Archive logs.", "Redact logs."),
+            ("Archive logs.", "Overwrite logs."),
+            ("Schedule backups at 03:15 UTC.", "Cancel backups at 03:15 UTC."),
+            ("Ship archive files.", "Skip archive files."),
+            ("保留调试日志。", "截断调试日志。"),
+            ("加密备份文件。", "解密备份文件。"),
+            ("加密归档文件。", "解密归档文件。"),
+            ("Archive logs.", "* Delete logs."),
+            ("Archive logs.", "Archive logs. Delete logs."),
+        ):
+            with self.subTest(review=(rule, summary)):
+                (finding,) = replay(summary, rule=rule)["audit"]["needs_review"]
+                self.assertEqual(finding["changed_qualifiers"], ["action"])
+
+        for rule, summary in (
+            ("Schedule backups at 03:15 UTC.", "Schedule backups at 03:15 UTC."),
+            ("Archive logs.", "Archive logs. Inspect logs."),
+            ("Encrypt backups.", "Encrypting backups."),
+            ("加密备份文件。", "加密备份文件。"),
+        ):
+            with self.subTest(quiet=(rule, summary)):
+                self.assertFalse(replay(summary, rule=rule)["audit"]["drift_detected"])
+
+        # Public 2-tuple clause_index / changed_qualifiers contract remains intact.
+        clauses, durations = clause_index("Archive logs for 30 days.")
+        self.assertIsInstance(clauses, dict)
+        self.assertIsInstance(durations, dict)
+        self.assertEqual(
+            changed_qualifiers("Archive logs.", clause_index("Delete logs.")),
+            ["action"],
+        )

@@ -13,7 +13,7 @@ def _version() -> str:
     try:
         return pkg_version("elephas-mcp")
     except PackageNotFoundError:
-        return "0.6.1"
+        return "0.7.0"
 
 
 def home():
@@ -123,7 +123,12 @@ def main(argv=None):
     ckpt.add_argument("--rejected", action="append", default=[])
     ckpt.add_argument("--open-question", action="append", default=[])
     ckpt.add_argument("--source", default="")
+    ckpt.add_argument("--receipt", action="append", default=[], help="local rule this task relies on (repeatable)")
     ckpt.add_argument("--json", action="store_true")
+    verify = sub.add_parser("verify", help="check explicit memory versions before acting (exit 2 for review)")
+    verify.add_argument("receipts", nargs="+", help="receipt IDs or ev:// handles")
+    verify.add_argument("--spark", action="store_true", help="check owner evidence on ELEPHAS_SPARK_URL")
+    verify.add_argument("--summary-file", type=Path, help="also audit a Spark handoff locally, use - for stdin")
     res_cmd = sub.add_parser(
         "resume",
         help="recover verified working state after compaction and optionally audit a summary",
@@ -210,6 +215,29 @@ def main(argv=None):
 
 
 def run(a):
+    if a.cmd == "verify":
+        if a.spark:
+            from .spark import verify_receipts
+
+            if a.db is not None:
+                raise ValueError("Choose --spark or --db")
+            text = None
+            if a.summary_file is not None:
+                text = sys.stdin.read() if str(a.summary_file) == "-" else a.summary_file.read_text(encoding="utf-8")
+                if not text.strip():
+                    raise ValueError("Please supply a non-empty summary")
+            report = verify_receipts(os.getenv("ELEPHAS_SPARK_URL"), a.receipts, summary=text)
+        else:
+            if a.summary_file is not None:
+                raise ValueError("For local summary checks use resume --summary-file")
+            path = a.db or home() / "notebook.sqlite"
+            if not path.is_file():
+                raise ValueError("Select an existing notebook to verify receipts")
+            report = Notebook.verify_existing(path, a.receipts)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if not report["ok"]:
+            raise SystemExit(2)
+        return
     if a.cmd == "rescue":
         from .rescue import SUMMARIES, replay
 
@@ -381,6 +409,7 @@ def run(a):
             rejected=a.rejected,
             open_questions=a.open_question,
             source=a.source,
+            receipts=a.receipt,
         )
         print(json.dumps(saved, ensure_ascii=False, indent=2) if a.json else saved["id"])
     elif a.cmd == "resume":
@@ -486,11 +515,9 @@ def main_mcp(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
     known = {
         "doctor", "demo", "rescue", "serve", "remember", "revise", "from-turn",
-        "recall", "pack", "checkpoint", "resume", "history", "revert", "expand", "consolidate", "original",
+        "recall", "pack", "checkpoint", "verify", "resume", "history", "revert", "expand", "consolidate", "original",
         "index", "forget-chain", "hook", "install", "mcp",
     }
-    if raw and (raw[0] in known or raw[0] == "--version"):
-        return main(raw)
     root_args = []
     mcp_args = []
     i = 0
@@ -501,6 +528,8 @@ def main_mcp(argv=None):
         elif raw[i].startswith("--db="):
             root_args.append(raw[i])
             i += 1
+        elif not mcp_args and (raw[i] in known or raw[i] == "--version"):
+            return main([*root_args, *raw[i:]])
         else:
             mcp_args.append(raw[i])
             i += 1

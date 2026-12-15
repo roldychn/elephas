@@ -201,6 +201,10 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
     if hints.get("withheld") or is_private(custom_instructions):
         return {"checkpoint": None, "pinned_count": 0, "stdout": ""}
     prior = book.latest_checkpoint(topic=resolved_topic)
+    receipts = prior.get("receipts") if prior else None
+    stale = bool(receipts) and not book.check_revisions(receipts)["ok"]
+    if stale:
+        prior = None
     goal = (
         custom_instructions
         or hints["last_user"]
@@ -218,6 +222,7 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
         rejected=list(prior.get("rejected") or []) if prior else [],
         open_questions=list(prior.get("open_questions") or []) if prior else [],
         source=f"hook:pre-compact:{trigger}:{session_id}",
+        receipts=receipts,
     )
 
     pinned = [row for row in book.pinned_current(scope="owner", limit=20)
@@ -231,7 +236,9 @@ def handle_pre_compact(book, payload: dict, *, topic: str | None = None) -> dict
             lines.append(f"- [PINNED {item['id']}] {item['title']}: {item['quote']}")
     else:
         lines.append("- (No pinned constraints recorded yet; use Elephas `remember(..., pinned=true)` for hard rules.)")
-    if checkpoint.get("rejected"):
+    if stale:
+        lines.append("CHECKPOINT WITHHELD. Verify changed or unavailable receipts before acting.")
+    elif checkpoint.get("rejected"):
         lines.append("- Rejected dead-ends (do NOT retry): " + "; ".join(checkpoint["rejected"]))
 
     stdout_text = "\n".join(lines)
@@ -256,6 +263,8 @@ def handle_post_compact(
     summary = str(payload.get("summary") or hints["last_summary"] or "").strip() or None
 
     prior = book.latest_checkpoint(topic=resolved_topic)
+    if prior and prior.get("receipts") and not book.check_revisions(prior["receipts"])["ok"]:
+        prior = None
     task_query = (
         str(payload.get("task") or "").strip()
         or hints["last_user"]
@@ -278,6 +287,7 @@ def handle_post_compact(
     summary_audit = pack.get("summary_audit") or {}
     has_signal = bool(
         pack.get("checkpoint")
+        or pack.get("revision_check")
         or ctx_pack.get("evidence")
         or ctx_pack.get("pinned_constraints")
         or ctx_pack.get("deferred")

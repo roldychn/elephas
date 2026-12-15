@@ -140,6 +140,7 @@ def serve(book, port, engine=None, demo=False):
                             next_step=payload.get("next_step", ""),
                             rejected=payload.get("rejected"),
                             open_questions=payload.get("open_questions"),
+                            receipts=payload.get("receipts"),
                             source=payload.get("source", ""),
                             at=payload.get("at"),
                         ),

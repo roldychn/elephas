@@ -7,7 +7,7 @@ import re
 import sqlite3
 import time
 import unicodedata
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from PIL import Image, ImageOps
 
 MAX_IMAGE = 12 * 1024 * 1024
 ID_RE = re.compile(r"[a-f0-9]{32}")
+MAX_CHECKPOINT_RECEIPTS = 50
 CJK = r"\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af"
 WORDS = re.compile(rf"[{CJK}]+|[^\W_]+", re.UNICODE)
 _QUERY_STOPWORDS = frozenset({
@@ -122,6 +123,19 @@ def iso(value):
     return (
         datetime.fromtimestamp(value, timezone.utc).isoformat().replace("+00:00", "Z")
     )
+
+
+def _receipt_id(value):
+    if not isinstance(value, str):
+        return None
+    uid = value.strip().removeprefix("ev://")
+    return uid if ID_RE.fullmatch(uid) else None
+
+
+def _receipt_values(receipts):
+    if not isinstance(receipts, (list, tuple)) or len(receipts) > MAX_CHECKPOINT_RECEIPTS:
+        raise ValueError(f"Provide a list of up to {MAX_CHECKPOINT_RECEIPTS} memory receipts")
+    return receipts
 
 
 def annotate(row):
@@ -284,10 +298,18 @@ class Notebook:
                     rejected TEXT NOT NULL DEFAULT '[]',
                     open_questions TEXT NOT NULL DEFAULT '[]',
                     source TEXT NOT NULL DEFAULT '',
-                    at REAL NOT NULL
+                    at REAL NOT NULL,
+                    receipts TEXT NOT NULL DEFAULT '[]'
                 );
                 CREATE INDEX IF NOT EXISTS checkpoints_topic_at ON checkpoints(topic, at DESC);
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(checkpoints)")}
+            if "receipts" not in columns:
+                # Another process may be opening this older notebook at the same time.
+                db.execute("BEGIN IMMEDIATE")
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(checkpoints)")}
+                if "receipts" not in columns:
+                    db.execute("ALTER TABLE checkpoints ADD COLUMN receipts TEXT NOT NULL DEFAULT '[]'")
 
     @contextmanager
     def connect(self, write=False):
@@ -533,6 +555,109 @@ class Notebook:
                     missing.append(uid)
         return {"items": items, "count": len(items), "missing": missing}
 
+    def check_revisions(self, receipts, *, as_of=None):
+        """Report whether the referenced versions were current at one SQLite snapshot.
+
+        This is a version check for explicit dependencies, not a grant of authority.
+        Missing and forgotten records share a status. No evidence text is returned.
+        """
+        with self.connect() as db:
+            db.execute("BEGIN")
+            return self._read_revision_report(db, receipts, as_of=as_of)
+
+    @classmethod
+    def verify_existing(cls, path, receipts):
+        """Verify receipts without initializing or migrating the selected notebook."""
+        path = Path(path).expanduser().resolve()
+        if not path.is_file():
+            raise ValueError("Select an existing notebook to verify receipts")
+        try:
+            with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=20)) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA query_only=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.execute("BEGIN")
+                roles = {
+                    "notes": {"id", "title", "quote", "context", "source", "role",
+                              "at", "image", "parent", "pinned", "status"},
+                    "conflicts": {"id", "from_note", "to_note", "edge_type", "reason", "at"},
+                }
+                for table, required in roles.items():
+                    schema = db.execute(
+                        "SELECT sql FROM sqlite_schema WHERE name=? AND type='table'", (table,),
+                    ).fetchone()
+                    if schema is None or not (schema["sql"] or "").upper().startswith("CREATE TABLE "):
+                        raise ValueError("The selected database is not a supported Elephas notebook")
+                    columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+                    if not required.issubset(columns):
+                        raise ValueError("The selected database is not a supported Elephas notebook")
+                return cls._read_revision_report(db, receipts)
+        except sqlite3.Error:
+            raise ValueError("Cannot verify receipts in the selected database. Use an existing Elephas notebook.") from None
+
+    @classmethod
+    def _read_revision_report(cls, db, receipts, *, as_of=None):
+        uids = [_receipt_id(receipt) for receipt in _receipt_values(receipts)]
+        moment = as_of if as_of is not None else iso(time.time())
+        select = cls.select_at(moment) + " WHERE n.id=?"
+        as_of_stamp = timestamp(moment)
+        items = []
+        for uid in uids:
+            if uid is None:
+                items.append({"receipt": None, "status": "invalid", "current_receipt": None})
+                continue
+            status, current = cls._revision_at(db, select, uid, as_of_stamp)
+            items.append({
+                "receipt": f"ev://{uid}",
+                "status": status,
+                "current_receipt": f"ev://{current}" if current else None,
+            })
+        return {
+            "ok": bool(items) and all(item["status"] == "current" for item in items),
+            "checked_count": len(items),
+            "items": items,
+        }
+
+    @staticmethod
+    def _revision_at(db, select, uid, stamp):
+        row = db.execute(select, (uid,)).fetchone()
+        if row is None:
+            if db.execute("SELECT 1 FROM notes WHERE id=? AND at>?", (uid, stamp)).fetchone():
+                return "not_yet_recorded", None
+            return "unavailable", None
+
+        def status_for(row):
+            if row["status"] not in {"current", "superseded", "reverted", "contested"}:
+                return "unavailable"
+            if row["status"] in {"superseded", "reverted"}:
+                return row["status"]
+            if row["replaced_by"]:
+                return "superseded"
+            return "contested" if row["_contested"] or row["status"] == "contested" else "current"
+
+        original_status = status_for(row)
+        visited = set()
+        while row is not None and row["id"] not in visited:
+            visited.add(row["id"])
+            status = status_for(row)
+            if status == "current":
+                return original_status, row["id"]
+            if status == "reverted":
+                next_id = row["parent"]
+            elif status == "superseded":
+                next_id = row["replaced_by"]
+                if not next_id:
+                    merged = db.execute(
+                        "SELECT to_note FROM conflicts WHERE from_note=? "
+                        "AND edge_type='merged_into' AND at<=? ORDER BY at DESC, id DESC LIMIT 1",
+                        (row["id"], stamp),
+                    ).fetchone()
+                    next_id = merged["to_note"] if merged else None
+            else:
+                break
+            row = db.execute(select, (next_id,)).fetchone() if isinstance(next_id, str) and ID_RE.fullmatch(next_id) else None
+        return original_status, None
+
     def spill_observation(self, content, *, tool_name="tool", session_id="", threshold_chars=1200, metadata=None, at=None):
         """Losslessly spill a bulky tool output into obs://<id> and return a 1-3 line compact stub."""
         raw = content or ""
@@ -627,6 +752,7 @@ class Notebook:
         open_questions=None,
         source="",
         at=None,
+        receipts=None,
     ):
         for label, val, bound, required in (
             ("topic", topic, 160, True),
@@ -638,12 +764,19 @@ class Notebook:
                 raise ValueError(f"Invalid {label} (maximum {bound} characters)")
         rej = [str(x).strip() for x in (rejected or []) if str(x).strip()][:30]
         oq = [str(x).strip() for x in (open_questions or []) if str(x).strip()][:30]
+        dependency_ids = [_receipt_id(value) for value in _receipt_values([] if receipts is None else receipts)]
+        if None in dependency_ids:
+            raise ValueError("Checkpoint dependencies must be memory receipts")
+        dependencies = [f"ev://{uid}" for uid in dict.fromkeys(dependency_ids)]
         stamp = timestamp(at)
         identity = [topic.strip(), goal.strip(), (next_step or "").strip(), rej, oq, (source or "").strip(), stamp]
+        if dependencies:
+            identity.append(dependencies)
         uid = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()[:32]
         with self.connect(write=True) as db:
             db.execute(
-                "INSERT OR REPLACE INTO checkpoints(id,topic,goal,next_step,rejected,open_questions,source,at) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO checkpoints(id,topic,goal,next_step,rejected,open_questions,source,at,receipts) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
                 (
                     uid,
                     topic.strip(),
@@ -653,6 +786,7 @@ class Notebook:
                     json.dumps(oq, ensure_ascii=False),
                     (source or "").strip(),
                     stamp,
+                    json.dumps(dependencies),
                 ),
             )
             row = db.execute("SELECT * FROM checkpoints WHERE id=?", (uid,)).fetchone()
@@ -670,6 +804,7 @@ class Notebook:
             "source": row["source"],
             "at": row["at"],
             "recorded_at": iso(row["at"]),
+            "receipts": json.loads(row["receipts"]),
         }
 
     def latest_checkpoint(self, topic=None, *, as_of=None):

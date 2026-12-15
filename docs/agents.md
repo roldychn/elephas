@@ -36,6 +36,24 @@ Native Windows Arm64 users should prepare OpenSSL before installing the agent ex
 
 Keep temporary experiments, other people's preferences and material the user asked to exclude in the current conversation. If the retrieved evidence does not answer the question, say what is missing. Clients on a TUI, phone or messaging app can use the same notebook through their agent host. Capture depends on which messages and attachment bytes the host passes to the tools.
 
+## Check a handoff before acting
+
+Use a dedicated local notebook. In the example below, replace `$RULE_ID` with a local receipt from `remember`. Use the same notebook in both sessions.
+
+```sh
+elephas --db project.sqlite checkpoint --topic logs --goal "Review archive" --receipt "$RULE_ID"
+elephas --db project.sqlite resume logs --topic logs --json
+elephas --db project.sqlite verify "$RULE_ID"
+```
+
+Pass `--receipt` once per dependency (up to 50). For MCP, use `checkpoint(..., receipts=[...])` then `check_revisions(receipts=[...])`. The HTTP checkpoint resource also accepts `receipts`. Receipts can be bare IDs or `ev://` handles. Unrelated writes leave the checkpoint intact. If a dependency is unavailable, replaced, reverted, or contested, `resume` returns `checkpoint: null` and `revision_check.ok: false`. Inspect `revision_check.items`, fetch the current evidence, then create a new checkpoint after reviewing it. With no explicit dependencies, `revision_check` is null. Existing checkpoints cannot infer dependencies retroactively.
+
+`verify` prints JSON. Exit 0 means all supplied versions checked out, exit 2 means review is required. Stop on any nonzero result. A version check is a snapshot, never permission to run a tool. The host still has to compare the proposed operation, target and arguments with the current user instruction before it acts.
+
+### Existing Spark RAG services
+
+An optional adapter supports the source-bound owner receipt format in [spark.py](../elephas/spark.py). Set `ELEPHAS_SPARK_URL` to a trusted compatible service. Use `elephas recall "your query" --spark --scope owner --json` to locate a receipt, then `elephas verify --spark "$OWNER_RECEIPT" --summary-file -` to read a handoff on stdin. Omit the file option for a version check alone. Only the selected IDs and a request for lineage go to the batch evidence endpoint. The handoff stays on this machine. The result excludes evidence text. A fresh version can still require review if the quote is missing, ambiguous or contradicted. The adapter does not copy Spark records into the local notebook. Keep remote IDs separate from SQLite checkpoint IDs.
+
 ## A decision across two sessions
 
 In the first conversation, the user chooses A4 for print. The agent records it and receives an ID. When the user changes the print edition to A5, the next `remember` call looks like this. Substitute the real ID returned by the earlier call.
@@ -113,7 +131,7 @@ If you already run an HTTP Spark RAG service, `elephas recall "<query>" --spark 
 
 ## Anti-compaction workflow across Claude Code, Codex, Antigravity, and local models
 
-Small windows can request `resume(task="...", token_budget=512, brief_only=true)`. The default response includes full diagnostics. Inspect `context_pack.deferred` for receipts outside the budget. Use `fetch_evidence` to recover the quotes. For a supplied summary, inspect `summary_audit.needs_review`. When the surrounding words match, Elephas can flag a changed negation, limit, duration, frequency or exception. Each warning includes `changed_qualifiers`, the original quote and its source. These are review hints. Paraphrases and scope changes can escape detection.
+Small windows can request `resume(task="...", token_budget=512, brief_only=true)`. The default response includes full diagnostics. Inspect `context_pack.deferred` for receipts outside the budget. Use `fetch_evidence` to recover the quotes. For a supplied summary, inspect `summary_audit.needs_review`. When the surrounding words match, Elephas can flag a changed action group (for example `archive` vs `delete`, `send` vs `skip`, or an unmapped verb swap on the same object), negation, limit, duration, frequency or exception. Same-group verb rewrites such as `delete` to `remove` stay quiet. Each warning includes `changed_qualifiers`, the original quote and its source. These are review hints. Heavy paraphrases and scope changes can escape detection, and benign unmapped verb swaps on otherwise identical clauses can prompt a conservative review hint.
 
 | Tool / CLI | Purpose |
 | --- | --- |

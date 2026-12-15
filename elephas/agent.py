@@ -103,10 +103,12 @@ def start(book, engine=None):
         rejected: list[str] | None = None,
         open_questions: list[str] | None = None,
         source: str = "",
+        receipts: list[str] | None = None,
     ) -> dict:
         """Save a compact structured state capsule before context compaction or session handoff.
         Records the active goal, next step, rejected dead-ends (so a post-compaction session never
-        repeats them), and open questions."""
+        repeats them), and open questions. Pass the local memory receipts this task
+        depends on to withhold outdated instructions on resume."""
         return book.save_checkpoint(
             topic=topic,
             goal=goal,
@@ -114,6 +116,7 @@ def start(book, engine=None):
             rejected=rejected,
             open_questions=open_questions,
             source=source,
+            receipts=receipts,
         )
 
     @mcp.tool()
@@ -145,6 +148,12 @@ def start(book, engine=None):
         )
 
         return {"resume_brief": pack["resume_brief"]} if brief_only else pack
+
+    @mcp.tool()
+    def check_revisions(receipts: list[str]) -> dict:
+        """Check the selected local versions before acting or reporting completion.
+        A false ok requires review. A current version alone does not authorize an action."""
+        return book.check_revisions(receipts)
 
     @mcp.tool()
     def revert_memory(receipt: str, reason: str = "") -> dict:

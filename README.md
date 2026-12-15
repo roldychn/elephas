@@ -42,6 +42,16 @@ uvx elephas-mcp rescue --rule "Keep logs for 30 days." --summary "Keep logs for 
 
 Look for `VERIFY UNIT` and the original quote. The [bilingual checks](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md#same-number-different-instruction) compare near-identical clauses. Paraphrases can slip through. Use invented examples since command lines can end up in shell history.
 
+### What if the handoff drops the action?
+
+```sh
+uvx elephas-mcp@0.7.0 rescue --rule "Archive logs after 30 days." --summary "logs: 30 days"
+```
+
+Look for `VERIFY ACTION MISSING`. The auditor also flags selected changes to environment, device, and prerequisites. [Review the paired examples and limits](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md#same-number-different-instruction).
+
+**Working in two sessions?** Pass the rule IDs to `checkpoint(receipts=[...])`. If another session replaces a rule, `resume` withholds the old plan. Call `check_revisions` again before acting. [CLI and MCP walkthrough](https://github.com/roldychn/elephas/blob/main/docs/agents.md#check-a-handoff-before-acting).
+
 ## Setup
 
 Pick one row. For the installers, first run `uv tool install --upgrade elephas-mcp`. Review the changes with `--dry-run --json`. Restart your client and check its hook permissions.

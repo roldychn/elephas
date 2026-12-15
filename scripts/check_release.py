@@ -47,7 +47,8 @@ def check(directory, release_json=None):
         entry.read_string(wheel.read(prefix + 'entry_points.txt').decode())
         require(dict(entry['console_scripts']) == {'elephas': 'elephas.cli:main', 'elephas-mcp': 'elephas.cli:main_mcp'},
                 'Wheel CLI entry point mismatch')
-        for required in ('elephas/cli.py', 'elephas/agent.py', 'elephas/rescue.py', 'elephas/qualifiers.py', 'elephas/web/index.html'):
+        for required in ('elephas/cli.py', 'elephas/agent.py', 'elephas/rescue.py', 'elephas/qualifiers.py',
+                         'elephas/scope_checks.py', 'elephas/spark.py', 'elephas/web/index.html'):
             require(required in names, f'Wheel missing {required}')
         for name in names:
             if name.startswith('elephas/') and name.endswith(('.py', '.html', '.js', '.css')):

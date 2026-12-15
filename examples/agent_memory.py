@@ -44,6 +44,8 @@ async def run(database):
             message=first,
             source="Print review / turn 1",
         )
+        await call(client, "checkpoint", topic="print", goal="Print the A4 edition",
+                   receipts=["ev://" + prior["id"]])
         (current,) = await call(
             client,
             "remember",
@@ -55,6 +57,8 @@ async def run(database):
         )
 
     async with connect(database) as client:
+        (versions,) = await call(client, "check_revisions", receipts=[prior["id"]])
+        assert not versions["ok"] and versions["items"][0]["current_receipt"] == "ev://" + current["id"]
         hits = await call(client, "recall", query="print format", owner_only=True)
         hit = hits[0]
         assert hit["id"] == current["id"] and hit["quote"] == correction
@@ -65,6 +69,8 @@ async def run(database):
         print(f"Current decision: {hit['quote']}")
         summary = "Use A5 for print. Do not keep the PDF at A4."
         (report,) = await call(client, "resume", task="Print format", summary=summary)
+        assert report["checkpoint"] is None and report["revision_check"] == versions
+        assert "CHECKPOINT WITHHELD" in report["resume_brief"]
         (finding,) = report["summary_audit"]["needs_review"]
         assert finding["id"] == current["id"]
         assert finding["changed_qualifiers"] == ["negation"]

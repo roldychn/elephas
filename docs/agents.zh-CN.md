@@ -42,6 +42,22 @@ codex mcp add elephas -- elephas mcp
 
 临时要求、对别人的转述和用户明确说不用存的材料，留在当前会话。证据答不上来就说明缺少哪条原话。TUI、手机或 Telegram 是否能自动写入，取决于宿主有没有把允许保存的消息和附件交给这些工具。
 
+## 执行前复核交接
+
+两个会话使用同一份本地笔记本。下例中的 `$RULE_ID` 取自该库的 `remember` 返回值。
+
+```sh
+elephas --db project.sqlite checkpoint --topic logs --goal "核对归档方案" --receipt "$RULE_ID"
+elephas --db project.sqlite resume logs --topic logs --json
+elephas --db project.sqlite verify "$RULE_ID"
+```
+
+每条依赖用一次 `--receipt`，最多 50 条。MCP 对应 `checkpoint(..., receipts=[...])` 和 `check_revisions(receipts=[...])`。无关笔记更新不影响任务。若依赖被取代、撤回、存在争议或不可用，`resume` 会隐藏旧计划，返回 `checkpoint: null` 与 `revision_check.ok: false`。根据 `revision_check.items` 复查现行原文，再保存新计划。未指定依赖时 `revision_check` 为空。
+
+`verify` 输出 JSON，退出码 0 表示版本核验通过，2 表示需要复核。遇到任何非零退出码先停止操作。检查仅代表当时的记录状态。真正执行前，宿主仍要核对最新用户指令、目标和参数。
+
+已有兼容的 Spark RAG 服务时，将 `ELEPHAS_SPARK_URL` 指向可信服务，用 `elephas recall "查询内容" --spark --scope owner --json` 定位用户原话。执行 `elephas verify --spark "$OWNER_RECEIPT" --summary-file -` 可从标准输入读取交接摘要。去掉文件参数只查版本。只有记录 ID 和查询版本关系的选项发往服务端，摘要留在本机，结果不回显原文。原话缺失、依赖上下文或出现冲突时仍需人工核对。Spark 收据与本地 SQLite 收据分开使用，无需迁移存量记忆。
+
 ## 从一次改口看到实际参数
 
 比如用户先说“这期印刷版用 A4。”，Agent 调用 `remember` 后拿到了一个 ID。用户后来补充“印刷版改成 A5，PDF 还是 A4。”，第二次调用使用以下参数，其中 `replaces` 要换成第一次返回的真实 ID。
@@ -119,7 +135,7 @@ GPU 模式默认用 `Nemotron-3.5-Rerank-1B-NVFP4` 作为 reranker，即使只�
 
 ## 对话压缩后如何恢复任务
 
-调用 `resume` 时传入摘要，检查 `summary_audit.needs_review`。如果前后措辞接近，Elephas 可以提示核对否定词、数量上下限、时间单位、频率和例外条件的变化。每条提示都附有 `changed_qualifiers`、原话和来源。大幅改写、跨语言转述或主语变化可能漏报。只取简报用 `brief_only=true`，超出预算的记录可在完整结果的 `context_pack.deferred` 中查看。
+调用 `resume` 时传入摘要，检查 `summary_audit.needs_review`。如果前后措辞接近，Elephas 可以提示核对动作语义分组变化（例如 `archive`/`保留` 变成 `delete`/`删除`、`send` 变成 `skip`，或同一对象上换成未映射的新动词）、否定词、数量上下限、时间单位、频率和例外条件的变化；同组近义动词改写（如 `delete` → `remove`、`保留` → `保存`）则保持静默。每条提示都附有 `changed_qualifiers`、原话和来源。大幅改写、跨语言转述或主语变化可能漏报，而同一对象上换成未映射的近义动词也可能触发保守复核提示。只取简报用 `brief_only=true`，超出预算的记录可在完整结果的 `context_pack.deferred` 中查看。
 
 | MCP 工具 / CLI | 作用 |
 | --- | --- |

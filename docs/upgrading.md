@@ -1,5 +1,9 @@
 # Upgrading to Elephas
 
+## v0.7.0
+
+Upgrade with `uv tool install --upgrade elephas-mcp`. Run `elephas --version` and reconnect existing MCP clients. When an older notebook opens, Elephas adds a column for optional checkpoint receipts. Existing checkpoints start with no dependencies. To protect a handoff, save a new checkpoint with explicit local rule IDs. Review any host logic that assumes a checkpoint always exists after saving one. An outdated checkpoint can now be withheld. [Version checks and Spark integration](agents.md#check-a-handoff-before-acting).
+
 ## v0.6.1
 
 If a rapid install or uninstall stopped with `FileExistsError` on a `.bak.` file, update with `uv tool install --upgrade elephas-mcp`. Review the same command with `--dry-run` and retry it at the original scope. Existing backups remain valid. New backups have a unique suffix after the UTC timestamp. Use the path in the command output when restoring a file. No notebook migration is needed.

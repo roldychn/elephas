@@ -36,6 +36,16 @@ uvx elephas-mcp rescue --rule "保留日志30天。" --summary "保留日志30�
 
 结果会提示 `VERIFY UNIT`，并附上原话。这项[中英文检查](docs/benchmarks/recovery.md#same-number-different-instruction)适用于措辞接近的句子，大幅改写可能漏报。命令行参数可能保存在终端历史里，请使用虚构内容。
 
+### 如果摘要只剩下对象和时间
+
+```sh
+uvx elephas-mcp@0.7.0 rescue --rule "归档30天前的日志。" --summary "日志：30天"
+```
+
+结果会出现 `VERIFY ACTION MISSING`。现在也能识别部分环境、设备和前置条件变化。[查看中英文对照用例及局限](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/recovery.md#same-number-different-instruction)。
+
+**两个窗口同时工作时**，把任务依赖的规则 ID 交给 `checkpoint(receipts=[...])`。如果另一窗口更正了规则，`resume` 会暂时隐藏旧计划。实际操作前再调用 `check_revisions`。[查看 CLI 和 MCP 用法](https://github.com/roldychn/elephas/blob/main/docs/agents.zh-CN.md#执行前复核交接)。
+
 ## 接入你的 Agent
 
 选用下表中的一种方式。使用安装器前先执行 `uv tool install --upgrade elephas-mcp`。在安装命令末尾加 `--dry-run --json` 可预览改动。安装后重启客户端并检查hook 权限。

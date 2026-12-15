@@ -17,9 +17,18 @@ The budget applies to the rendered working set or resume brief. Real tokenizers 
 
 ## Same number, different instruction
 
-“Keep logs for 30 hours” can look very similar to “Keep logs for 30 days.” For closely matching clauses the auditor compares explicit negations, limits, units, frequencies and exceptions. When each clause has a single duration, the auditor can also compare units across rewordings that share a number and a content word. A change triggers a request to verify the saved quote. It never edits a rule in response to a summary. Numeric markers also distinguish decimal values and times, including digits next to Chinese characters.
+“Keep logs for 30 hours” can look very similar to “Keep logs for 30 days,” and “Archive logs” shares its object with “Delete logs.” For closely matching clauses the auditor compares action-effect verb groups (for example `archive`/`store`/`keep` vs `delete`/`remove`/`purge`/`erase`, `enable`/`allow` vs `disable`/`forbid`, and `send`/`publish` vs `skip`/`omit`, in English and Chinese), explicit and modal negations (kept orthogonal to verb groups), limits, units, frequencies and exceptions. Same-group verb rewrites such as `delete` → `remove` stay quiet, while cross-group flips and unmapped verb substitutions on an otherwise unchanged object route to `needs_review` unless another clause already preserves the rule. When each clause has a single duration, the auditor can also compare units across rewordings that share a number and a content word. A change triggers a request to verify the saved quote. It never edits a rule in response to a summary. Numeric markers also distinguish decimal values and times, including digits next to Chinese characters.
 
-[Sixteen hand-written pairs](../../examples/check_meaning.py) each contain a changed instruction and a control. The [previous implementation](meaning-before.json) flagged 1/16 changed instructions and 0/16 controls. The [candidate](meaning-after.json) flagged 16/16 changes and 0/16 controls. These are targeted regression cases designed alongside the fix. They do not measure general language understanding. For example, changing “Send the report every Friday” to “Skip the report every Friday” still slips through. Different subjects that share words and numbers can also cause false alarms.
+The original 16 pairs remain available [before](meaning-before.json) and [after](meaning-after.json) the v0.6.0 changes. For v0.7.0 we ran the [same expanded script](../../examples/check_meaning.py) against both versions in isolated CPU notebooks. Each rule has one changed instruction and one control.
+
+| Runtime | Changes flagged | Controls flagged |
+| --- | ---: | ---: |
+| [v0.6.1](meaning-v0.6.1.json) | 18/37 | 1/37 |
+| [v0.7.0](meaning-v0.7.0.json) | 37/37 | 0/37 |
+
+The new cases cover omitted actions, negated synonyms, changes of named environment or device, and conditional instructions. A handoff can contain both the correct instruction and a conflicting operation. Compare the individual rows in the JSON files. Run `python examples/check_meaning.py --json` in a checkout with the matching package installed.
+
+These are targeted regression cases designed alongside the checks. The counts do not estimate general accuracy. The missing-action check looks for the same object with a single duration. Scope comparisons recognize a limited set of explicit environments, devices and command patterns. Complex paraphrases, unfamiliar names and implicit changes can escape review. Similar terms can also cause false alarms. Check the proposed tool arguments separately before execution.
 
 Try an invented pair with `uvx elephas-mcp rescue --rule "Retry at most 3 times." --summary "Retry at least 3 times."`. Inspect `audit.needs_review` in the CLI JSON, or `summary_audit.needs_review` in the full MCP resume response. The temporary notebook contains only the supplied rule. Shell history can retain command-line arguments.
 
