@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -138,7 +139,7 @@ class RevisionCheckTests(unittest.TestCase):
 
     def test_additive_checkpoint_migration(self):
         legacy = self.path.with_name("legacy.sqlite")
-        with sqlite3.connect(legacy) as db:
+        with closing(sqlite3.connect(legacy)) as db, db:
             db.executescript("""
                 CREATE TABLE checkpoints (
                     id TEXT PRIMARY KEY, topic TEXT NOT NULL, goal TEXT NOT NULL,
@@ -174,7 +175,7 @@ class RevisionCheckTests(unittest.TestCase):
 
     def test_read_only_verification_never_initializes_foreign_or_missing_database(self):
         foreign = self.path.with_name("unrelated.sqlite")
-        with sqlite3.connect(foreign) as db:
+        with closing(sqlite3.connect(foreign)) as db, db:
             db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
             db.execute("INSERT INTO notes (body) VALUES ('unrelated')")
         original = foreign.read_bytes()
