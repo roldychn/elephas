@@ -175,6 +175,15 @@ def _format_working_set(evidence, pinned_only, abstained, facets, repair_tags=No
     return "\n".join(lines)
 
 
+def _validate_pack_request(query, token_budget, max_items):
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("Provide a non-empty query for context_pack")
+    if not 128 <= token_budget <= 16000:
+        raise ValueError("token_budget must be between 128 and 16000")
+    if not 1 <= max_items <= 30:
+        raise ValueError("max_items must be between 1 and 30")
+
+
 def build_context_pack(
     book,
     query,
@@ -190,12 +199,7 @@ def build_context_pack(
     view="full",
 ):
     """Assemble a token-budgeted, revision-resolved working set for long-context tasks."""
-    if not isinstance(query, str) or not query.strip():
-        raise ValueError("Provide a non-empty query for context_pack")
-    if not 128 <= token_budget <= 16000:
-        raise ValueError("token_budget must be between 128 and 16000")
-    if not 1 <= max_items <= 30:
-        raise ValueError("max_items must be between 1 and 30")
+    _validate_pack_request(query, token_budget, max_items)
 
     if view not in {"full", "compact"}:
         raise ValueError("view must be full or compact")
@@ -482,6 +486,7 @@ def build_resume_pack(
     allow_low_confidence=False,
 ):
     """Re-hydrate an agent after context compaction or across sessions without duplicating quotes."""
+    _validate_pack_request(task, token_budget, max_items)
     # Prepare vectors first. A time cutoff alone cannot distinguish two
     # commits on the same clock tick or a backdated correction.
     if engine is not None and hasattr(engine, "sync"):

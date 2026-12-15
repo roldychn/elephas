@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from elephas.cli import main
 from elephas.context_pack import build_resume_pack, estimate_tokens
@@ -99,3 +99,10 @@ class HandoffVersions(unittest.TestCase):
         self.assertFalse(report["revision_check"]["ok"])
         self.assertIsNone(report["checkpoint"])
         self.assertIn("production", report["resume_brief"])
+
+    def test_invalid_resume_does_not_start_vector_indexing(self):
+        engine = Mock()
+        for task, options in [("", {}), ("Logs", {"token_budget": 0}), ("Logs", {"max_items": 0})]:
+            with self.assertRaises(ValueError):
+                build_resume_pack(self.book, task, engine=engine, **options)
+        engine.sync.assert_not_called()
