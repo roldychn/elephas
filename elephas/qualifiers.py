@@ -587,3 +587,46 @@ def changed_qualifiers(quote, summary_index):
     """Return hints for human review, never a replacement decision."""
     findings, _ = analyze_qualifiers(quote, summary_index)
     return findings
+
+
+_REQUIREMENT = re.compile(
+    r"不需要|不必|无需|无须|必须|需要|务必|"
+    r"\b(?:does not need|do not need|no longer requires?|requires?|needs?)\b", re.I
+)
+_OPPOSITES = {frozenset(pair) for pair in (("enable", "disable"), ("retain", "delete"), ("emit", "omit"))}
+
+
+def _requirements(text):
+    result = {}
+    for clause in _clauses(unicodedata.normalize("NFKC", text).casefold()):
+        parts = list(_REQUIREMENT.finditer(clause))
+        if len(parts) != 1:
+            continue
+        marker = parts[0]
+        key = (clause[:marker.start()].strip(), clause[marker.end():].strip())
+        if any(key):
+            required = not marker.group().startswith(("不", "无", "do ", "does ", "no "))
+            result.setdefault(key, set()).add(required)
+    return result
+
+
+def opposing_clauses(first, second):
+    """Require the same clause scope. Never treat unrelated negative words as a flip."""
+    a, b = _requirements(first), _requirements(second)
+    if any(a[key].isdisjoint(b[key]) for key in a.keys() & b.keys()):
+        return True
+    left, right = clause_index(first)[0], clause_index(second)[0]
+    for key in left.keys() & right.keys():
+        if key.startswith((_NEG_OBJ_PREFIX, _DURATION_OBJECT_PREFIX)):
+            continue
+        if len(left[key]) != 1 or len(right[key]) != 1:
+            continue
+        old, new = left[key][0], right[key][0]
+        diffs = _cue_diffs(old, new)
+        if diffs == {"negation"}:
+            return True
+        if diffs == {"action"}:
+            actions = (old.get("action"), new.get("action"))
+            if all(a and a[0] == "known" for a in actions) and frozenset(a[1] for a in actions) in _OPPOSITES:
+                return True
+    return False

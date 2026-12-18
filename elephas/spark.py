@@ -205,6 +205,7 @@ def _spark_revision_status(row, uid, now):
     if uid in graph_status and graph_status[uid] != "active":
         graph_value = graph_status[uid]
         return graph_value if graph_value in _STALE_STATUSES else "unverified"
+    contested = False
     for edge in edges:
         if not isinstance(edge, dict):
             return "unverified"
@@ -214,11 +215,11 @@ def _spark_revision_status(row, uid, now):
         if relation == "contested_with" and uid in (source, target):
             other = graph_status.get(target if source == uid else source)
             if other is None or other not in _STALE_STATUSES - {"contested"}:
-                return "contested"
+                contested = True
         if relation == "supersedes" and target == uid and source != uid:
             if graph_status.get(source) != "reverted":
                 return "superseded"
-    return "current"
+    return "contested" if contested else "current"
 
 
 def _spark_summary_result(summary, original, contextual, uid):
@@ -249,23 +250,7 @@ def _spark_summary_result(summary, original, contextual, uid):
     return {"summary_status": "preserved" if checked else "unverified"}
 
 
-def verify_receipts(base, receipts, *, summary=None, choice=None, timeout=None):
-    """Check source-bound Spark receipts and optionally audit a handoff summary locally.
-
-    Only receipt IDs go to Spark. The returned statuses contain no stored or incoming text.
-    """
-    if not isinstance(receipts, (list, tuple)) or len(receipts) > _MAX_RECEIPTS:
-        raise ValueError(f"Provide a list of up to {_MAX_RECEIPTS} Spark owner receipts")
-    if choice is not None and (
-        summary is not None or len(receipts) != 1 or not isinstance(choice, dict)
-        or set(choice) != {"question", "answer"}
-        or not all(isinstance(v, str) and v.strip() for v in choice.values())
-    ):
-        raise ValueError("Provide one receipt and an exact question/answer pair without a summary")
-    if summary is not None and (not isinstance(summary, str) or not summary.strip()):
-        raise ValueError("Provide a non-empty summary")
-    ids = list(dict.fromkeys(_spark_receipt_id(value) for value in receipts))
-    query_ids = [uid for uid in ids if uid is not None]
+def _evidence_rows(base, query_ids, timeout):
     rows = {}
     if query_ids:
         try:
@@ -283,6 +268,65 @@ def verify_receipts(base, receipts, *, summary=None, choice=None, timeout=None):
                 if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] in query_ids:
                     uid = row["id"]
                     rows[uid] = None if uid in rows or uid in missing else row
+    return rows
+
+
+def correction_sources(base, receipts, *, timeout=3):
+    """Fetch bound words for review only. A disputed edge never grants authority."""
+    ids = [handle[5:] for handle in owner_handles(receipts)]
+    rows = _evidence_rows(base, ids, timeout)
+    now = time.time()
+    result = {}
+    for uid in ids:
+        row = rows.get(uid)
+        status = _spark_revision_status(row, uid, now) if row else "unavailable"
+        item = {"status": status}
+        # A raw contested status alone can hide invalid dates or incomplete lineage.
+        if row and row.get("status") == "active" and status in ("current", "contested"):
+            lineage = row["lineage"]
+            states = {node["id"]: node["status"] for node in lineage["nodes"]}
+            if states.get(uid, "active") != "active":
+                result[uid] = {"status": "unverified"}
+                continue
+            quote, context = _owner_quote(row, uid)
+            if quote and (context is None or context.startswith("Assistant: ")):
+                item.update(quote=quote, context=context, at=row["valid_from"], source=row["source"])
+                if status == "contested":
+                    # A host can flag both sides of the *same* active edge.
+                    # Never apply this warning to every row in the same topic.
+                    neighbors = set()
+                    for edge in lineage["edges"]:
+                        pair = (edge["from_id"], edge["to_id"])
+                        if edge["edge_type"] != "contested_with" or uid not in pair:
+                            continue
+                        other = pair[1] if pair[0] == uid else pair[0]
+                        if states.get(other) == "active" and re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", other):
+                            neighbors.add(other)
+                    item["disputed_with"] = sorted(neighbors)
+            else:
+                item["status"] = "unverified"
+        result[uid] = item
+    return result
+
+
+def verify_receipts(base, receipts, *, summary=None, choice=None, timeout=None):
+    """Check source-bound Spark receipts and optionally audit a handoff summary locally.
+
+    Only receipt IDs go to Spark. The returned statuses contain no stored or incoming text.
+    """
+    if not isinstance(receipts, (list, tuple)) or len(receipts) > _MAX_RECEIPTS:
+        raise ValueError(f"Provide a list of up to {_MAX_RECEIPTS} Spark owner receipts")
+    if choice is not None and (
+        summary is not None or len(receipts) != 1 or not isinstance(choice, dict)
+        or set(choice) != {"question", "answer"}
+        or not all(isinstance(v, str) and v.strip() for v in choice.values())
+    ):
+        raise ValueError("Provide one receipt and an exact question/answer pair without a summary")
+    if summary is not None and (not isinstance(summary, str) or not summary.strip()):
+        raise ValueError("Provide a non-empty summary")
+    ids = list(dict.fromkeys(_spark_receipt_id(value) for value in receipts))
+    query_ids = [uid for uid in ids if uid is not None]
+    rows = _evidence_rows(base, query_ids, timeout)
     now = time.time()
     results = []
     for uid in ids:

@@ -36,10 +36,6 @@ _SWITCH_CUE_RE = re.compile(
     r"deprecat(?:ed|es)|revert(?:ed)?\s+to|restor(?:ed|es)|no\s+longer|instead\s+of)",
     re.I,
 )
-_NEGATION_TOKENS = (
-    "不要", "禁止", "严禁", "不再", "取消", "关闭", "禁用", "停止", "废止", "移除", "删除",
-    "never", "disable", "disabled", "forbid", "stop", "remove", "no longer", "not ",
-)
 _SLOT_PATTERNS = (
     ("port", re.compile(r"(?:端口|port)\s*[:=：]?\s*(\d{2,5})|:(\d{4,5})\b", re.I)),
     ("ip", re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")),
@@ -50,7 +46,9 @@ _SLOT_PATTERNS = (
 
 
 def detect_symbolic_conflict(new_text, old_text):
-    """Cheap O(1) symbolic conflict check between two similar notes (zero LLM cost)."""
+    """Compare slot values and locally aligned clauses without a model call."""
+    from .qualifiers import opposing_clauses
+
     if not new_text or not old_text or new_text.strip() == old_text.strip():
         return False, ""
     new_slots, old_slots = {}, {}
@@ -68,8 +66,7 @@ def detect_symbolic_conflict(new_text, old_text):
         if new_slots[k] != old_slots[k] and not new_slots[k].issubset(old_slots[k])
     ]
     has_switch = bool(_SWITCH_CUE_RE.search(new_text))
-    la, lb = new_text.casefold(), old_text.casefold()
-    flipped = any(t in la for t in _NEGATION_TOKENS) != any(t in lb for t in _NEGATION_TOKENS)
+    flipped = opposing_clauses(new_text, old_text)
     if has_switch and (divergent or flipped):
         return True, f"switch_cue+{','.join(divergent) or 'polarity_flip'}"
     if divergent:

@@ -38,7 +38,11 @@ RESUME = rx(
 def is_private(text):
     # A question about the feature does not authorize storing the surrounding message.
     normalized = unicodedata.normalize("NFKC", text)
-    return bool(PRIVATE.search(normalized) or NON_RETENTION.search(normalized))
+    return bool(
+        PRIVATE.search(normalized)
+        or NON_RETENTION.search(normalized)
+        or re.search(r"(?:只|仅)(?:看|读)(?:一下)?[，,、\s]*(?:不|勿)(?:存|记|留)", normalized)
+    )
 
 
 INJECTED_PROMPT = rx(

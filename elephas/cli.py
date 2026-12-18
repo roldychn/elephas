@@ -13,7 +13,7 @@ def _version() -> str:
     try:
         return pkg_version("elephas-mcp")
     except PackageNotFoundError:
-        return "0.8.0"
+        return "0.9.0"
 
 
 def home():
@@ -40,6 +40,15 @@ def main(argv=None):
         help="SQLite notebook path (demo uses a separate sample notebook)",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
+    for command, summary in (
+        ("learn", "link a mistaken claim to an existing owner correction"),
+        ("review", "review individual claims against current corrections without approving actions"),
+    ):
+        cmd = sub.add_parser(command, help=summary)
+        cmd.add_argument("--file", type=Path, default=Path("-"), help="JSON object, default stdin")
+    withdraw = sub.add_parser("unlearn", help="withdraw a derived cue, keeping the source receipt")
+    withdraw.add_argument("receipt")
+    sub.add_parser("replay", help="check each cue and test later corrections against earlier undisputed events")
     rescue = sub.add_parser("rescue", help="try a stale summary against a disposable local notebook")
     rescue.add_argument("--summary", help="test a different handoff summary")
     rescue.add_argument("--rule", help="replace the sample notebook with one invented rule (requires --summary)")
@@ -241,6 +250,28 @@ def _report(report):
 
 
 def run(a):
+    if a.cmd in {"learn", "review", "unlearn", "replay"}:
+        from .corrections import learn, replay, review, withdraw
+
+        path = a.db or home() / "notebook.sqlite"
+        base = os.getenv("ELEPHAS_SPARK_URL")
+        book = Notebook(path, read_only=a.cmd in {"review", "replay"})
+        if a.cmd == "learn":
+            data = _object(a.file)
+            if set(data) != {"receipt", "subject", "action", "prior", "quote"}:
+                raise ValueError("Provide receipt, subject, action, prior and quote")
+            result = learn(book, spark_url=base, **data)
+        elif a.cmd == "review":
+            data = _object(a.file)
+            if set(data) != {"claims"}:
+                raise ValueError("Provide a claims array")
+            result = review(book, data["claims"], spark_url=base)
+        elif a.cmd == "unlearn":
+            result = withdraw(book, a.receipt)
+        else:
+            result = replay(book, spark_url=base)
+        print(json.dumps(result, ensure_ascii=False))
+        return
     if a.cmd in {"bind", "unbind", "guard"}:
         from .guard import run_command
 

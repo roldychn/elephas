@@ -16,6 +16,8 @@ Elephas keeps your exact words, the source and the decision they replaced in loc
 
 **NVIDIA Blackwell / DGX Spark:** run `Nemotron-3.5-Embed-1B-NVFP4` and `Nemotron-3.5-Rerank-1B-NVFP4` together in **2.62 GiB** allocated VRAM via direct `torch.nn.functional.scaled_mm` (NVFP4 + MXFP8, fused Triton PTX + bit-exact PyTorch fallback, zero vLLM or `trust_remote_code`) — [Blackwell setup](https://github.com/roldychn/elephas/blob/main/docs/blackwell.md) · [GPU kernels](https://github.com/roldychn/elephas/tree/main/elephas/gpu) · [LoCoMo & LongMemEval benchmarks](https://github.com/roldychn/elephas/blob/main/docs/benchmarks/README.md).
 
+After an owner corrects a diagnosis, Elephas can learn search cues from the mistaken claim. Use `review_claims` to check a later finding against the original words and any independent evidence. [Run the two-session example](examples/review_claims.py) or [connect a host](docs/corrections.md).
+
 ## Try a broken handoff
 
 With [uv](https://docs.astral.sh/uv/), run this in any folder. The demo creates a temporary notebook and makes no model calls.

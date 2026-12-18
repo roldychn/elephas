@@ -5,12 +5,38 @@ import os
 from mcp.server.fastmcp import FastMCP, Image
 
 from .context_pack import build_context_pack, build_resume_pack
+from .corrections import learn, replay, review, withdraw
 from .retention import is_injected_prompt, is_private
 from .server import decode_image
 
 
 def start(book, engine=None):
     mcp = FastMCP("Elephas")
+
+    @mcp.tool()
+    def learn_correction(receipt: str, quote: str, subject: str, action: str, prior: str) -> dict:
+        """Link an earlier mistaken claim (prior) to its complete source-bound owner correction.
+        Use the exact names of one subject and action. Only use an eligible owner reply and
+        its preceding claim. Never supply private data, third-party reports or guesses."""
+        return learn(book, receipt=receipt, quote=quote, subject=subject, action=action,
+                     prior=prior, spark_url=os.getenv("ELEPHAS_SPARK_URL"))
+
+    @mcp.tool()
+    def review_claims(claims: list[dict]) -> dict:
+        """Before reporting, review 1–24 claims separately. Each has text, optional subject,
+        action, draft and boolean impact, prerequisite_met, direct_evidence. Keep real incidents
+        and observations. Verify conditions now. A correction cannot authorize a tool call."""
+        return review(book, claims, spark_url=os.getenv("ELEPHAS_SPARK_URL"))
+
+    @mcp.tool()
+    def withdraw_correction(receipt: str) -> dict:
+        """Withdraw one correction's search cues at the owner's request. Keep the original note."""
+        return withdraw(book, receipt)
+
+    @mcp.tool()
+    def replay_corrections() -> dict:
+        """Check each cue with synthetic controls and separately count independent later cases."""
+        return replay(book, spark_url=os.getenv("ELEPHAS_SPARK_URL"))
 
     @mcp.tool()
     def remember(

@@ -1,5 +1,9 @@
 # Upgrading to Elephas
 
+## v0.9.0
+
+Install the checked wheel in the environment that runs `elephas mcp`. Verify `elephas --version` and restart existing MCP clients. The [correction index](corrections.md) is created on first use. Existing notes, authorization checks and the remote Spark archive need no migration. To roll back, withdraw individual cues as needed and reinstall the previous wheel. Version 0.8 ignores the extra table.
+
 ## v0.8.0
 
 Install with `uv tool install --upgrade 'elephas-mcp==0.8.0'`, verify `elephas --version` and restart existing MCP clients. Opening a notebook normally adds two checkpoint columns for optional Spark owner handles and an action digest. Old checkpoints keep their original IDs and have neither new binding. Save a new checkpoint to use [preflight](agents.md#match-a-specific-operation). Preflight opens existing notebooks read-only in the CLI. It cannot authorize or execute a tool.

@@ -10,6 +10,8 @@ Elephas 在本地 SQLite 里保存原话、来源和每次更正。压缩结束�
 
 **NVIDIA Blackwell / DGX Spark：** 直接通过 `torch.nn.functional.scaled_mm` 同时运行官方 `Nemotron-3.5-Embed-1B-NVFP4` 与 `Nemotron-3.5-Rerank-1B-NVFP4`（NVFP4 + MXFP8，融合 Triton PTX 与逐比特一致 PyTorch 回退，零 vLLM 与 `trust_remote_code`，实测合并分配 **2.62 GiB** 显存）— [Blackwell 配置](docs/blackwell.zh-CN.md) · [GPU 内核源码](elephas/gpu) · [LoCoMo 与 LongMemEval 评测](docs/benchmarks/README.md)。
 
+当用户纠正了某项诊断，Elephas 可以从旧误判学习检索线索。下次遇到相似症状时，用 `review_claims` 核对原话、前提和例外，保留真实告警。试运行[跨会话纠错示例](examples/review_claims.py)，或查看[接入说明](docs/corrections.md)。
+
 ## 亲手试一次
 
 装好 [uv](https://docs.astral.sh/uv/) 后，在任意目录运行下面一行。演示使用临时数据库，不调用模型。

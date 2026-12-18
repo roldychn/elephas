@@ -4,6 +4,8 @@
 
 The agent decides what belongs in long-term memory. Elephas stores the evidence and lets a later session retrieve it. Clients that should share memory must point to the same notebook on the machine running Elephas.
 
+When a later finding contradicts an earlier owner correction, [review that individual claim](corrections.md) before finalizing the report. A broad initial search may not contain the object or operation yet.
+
 ## Local stdio clients
 
 From the checkout, install with `uv tool install --python 3.12 ".[agent]"`, or run `python -m pip install ".[agent]"` in an active virtual environment. For Codex, run `codex mcp add elephas -- elephas mcp` and start a new session. For hosts that use an MCP JSON config, the equivalent entry is:

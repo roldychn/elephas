@@ -18,6 +18,7 @@ To submit a minimal regression test, add the rule, the changed summary and a cor
 uv run --locked elephas rescue
 uv run --locked python -m unittest discover -s tests -v
 uv run --locked python examples/agent_memory.py
+uv run --locked python examples/review_claims.py
 uv run --locked python examples/check_budget.py
 uv run --locked python examples/check_meaning.py
 uv run --locked python examples/replay_compaction.py
